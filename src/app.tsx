@@ -15,6 +15,7 @@ const ROUTES: Route[] = [
   { n: 1, path: '/welcome', title: 'Welcome', role: 'Owner', el: () => <O.Welcome /> },
   { n: 2, path: '/signup', title: 'Sign up', role: 'Owner', el: () => <O.SignUp /> },
   { n: 3, path: '/secure', title: 'Set password and recovery key', role: 'Owner', el: () => <O.Secure /> },
+  { path: '/unlock', title: 'Unlock your vault', role: 'Owner', el: () => <O.Unlock /> },
   { n: 4, path: '/home', title: 'Home', role: 'Owner', el: () => <O.Home /> },
   { n: 5, path: '/vault', title: 'My vault', role: 'Owner', el: () => <O.Vault /> },
   { n: 6, path: '/item', nav: '/item/i1', title: 'Item detail', role: 'Owner', el: id => <O.ItemDetail id={id} /> },

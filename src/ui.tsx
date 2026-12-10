@@ -101,27 +101,36 @@ export function Screen({ title, back, children, foot, tabs, tone }: {
 export const buzz = (p: number | number[]) => { try { navigator.vibrate?.(p) } catch { /* no haptics on this device */ } }
 
 // One input, so paste and SMS autofill work natively.
-export function Otp({ to, onOk, label = 'Confirm' }: { to: string; onOk: () => void; label?: string }) {
+// `verify` rejects with an Error; a `triesLeft` number on it drives the tries message.
+export function Otp({ to, verify, onResend, label = 'Confirm', hint }: {
+  to: string; verify: (code: string) => Promise<void>; onResend: () => void | Promise<void>; label?: string; hint?: ReactNode
+}) {
   const [code, setCode] = useState('')
-  const [tries, setTries] = useState(3)
-  const [bad, setBad] = useState(0)
-  const submit = (e: FormEvent) => {
+  const [busy, setBusy] = useState(false)
+  const [fail, setFail] = useState<{ msg: string; left?: number; n: number }>({ msg: '', n: 0 })
+  const dead = fail.left === 0
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (code === '000000') { setTries(t => t - 1); setBad(b => b + 1); setCode(''); buzz([30, 40, 30]) }
-    else onOk()
+    setBusy(true)
+    try { await verify(code) } catch (err) {
+      setFail(f => ({ msg: (err as Error).message, left: (err as { triesLeft?: number }).triesLeft, n: f.n + 1 }))
+      setCode('')
+      buzz([30, 40, 30])
+    } finally { setBusy(false) }
   }
+  const left = fail.left
   return (
     <form className="otp" onSubmit={submit}>
       <label htmlFor="otp">Enter the 6-digit code sent to {to}</label>
-      <input key={bad} id="otp" className={bad ? 'shake' : ''} autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6}
-        value={code} disabled={tries === 0} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} aria-describedby="otp-msg" />
+      <input key={fail.n} id="otp" className={fail.n ? 'shake' : ''} autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+        value={code} disabled={dead || busy} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} aria-describedby="otp-msg" />
       <p id="otp-msg" role="alert" className="err">
-        {bad > 0 && (tries > 0 ? `That code is not right. ${tries} ${tries === 1 ? 'try' : 'tries'} left.` : 'No tries left. Ask for a new code.')}
+        {fail.msg}{left ? ` ${left} ${left === 1 ? 'try' : 'tries'} left.` : dead && !fail.msg.includes('new') ? ' No tries left. Ask for a new code.' : ''}
       </p>
-      {tries === 0
-        ? <button type="button" className="btn ghost" onClick={() => { setTries(3); setBad(0) }}>Send a new code</button>
-        : <button className="btn" disabled={code.length < 6}>{label}</button>}
-      <p className="hint">Prototype: any 6 digits work. 000000 shows the wrong-code message.</p>
+      {dead
+        ? <button type="button" className="btn ghost" onClick={async () => { await onResend(); setFail({ msg: '', n: 0 }) }}>Send a new code</button>
+        : <button className="btn" disabled={code.length < 6 || busy}>{busy ? 'Checking…' : label}</button>}
+      {hint && <p className="hint">{hint}</p>}
     </form>
   )
 }

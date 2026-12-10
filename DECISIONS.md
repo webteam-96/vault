@@ -10,3 +10,18 @@
 - 2026-12-10: OTP is one input, not six boxes, so paste and SMS autofill work natively.
 - 2026-12-10: Prototype controls (owner does not respond, trusted person agrees, jump to release date) live in the
   screen list, outside the product UI, so no product screen contains fake buttons.
+- 2026-12-10: The password never reaches the server, not even as a hash. The phone OTP proves who you are; the password
+  only unwraps the vault key on the device. So the server holds no password verifier to steal or brute-force.
+- 2026-12-10: One random vault key, wrapped twice (password, recovery key), AES-GCM, PBKDF2-SHA256 at 600,000 rounds.
+  PBKDF2 because WebCrypto has it built in on every platform; move to Argon2id when a vetted build exists for web and
+  React Native. The recovery key is 120 random bits shown as 24 Crockford base32 characters.
+- 2026-12-10: .NET 10, not the PRD's .NET 8: this machine has SDKs 9 and 10 only, and 10 is the current LTS.
+- 2026-12-10: SQLite for now because PostgreSQL and Docker are not installed. Dates are stored as UTC DateTime so
+  queries behave the same on both.
+- 2026-12-10: Controllers talk to the EF Core context directly; no service or repository layer yet. Two controllers did
+  not need one. Add services when logic is shared between controllers.
+- 2026-12-10: Sessions are random tokens stored as SHA-256 hashes, not JWTs, so they can be revoked and a database leak
+  does not leak live sessions.
+- 2026-12-10: Audit entries are append-only, enforced in the database context's save path and covered by a test.
+- 2026-12-10: Stored keys cannot be overwritten (409). Replacing them would orphan every sealed item; changing a
+  password will get its own endpoint that re-wraps the same vault key.

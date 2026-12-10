@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Vault.Api.Tests/Vault.Api.Tests.csproj" />
+  <Project Path="Vault.Api/Vault.Api.csproj" />
+</Solution>

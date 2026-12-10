@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { fmt, go, OWNER, rupee, TODAY, useStore, type Loan, type State } from './store'
 import { Field, Icon, Otp, Screen, Status, Tick } from './ui'
 
@@ -109,8 +110,15 @@ export function BMessage() {
   )
 }
 
+// Prototype stand-in for the borrower's OTP check until the loan API exists (phase 4).
+const protoCheck = () => {
+  let left = 3
+  return async (code: string) => { if (code === '000000') throw Object.assign(new Error('That code is not right.'), { triesLeft: --left }) }
+}
+
 export function BConfirm() {
   const { l, set } = useLoan()
+  const [check, setCheck] = useState(protoCheck)
   if (l.status !== 'waiting') return <Screen title="Confirm the loan"><p className="empty">This loan has already been answered. You do not need to do anything.</p><Status v={l.status} /></Screen>
   return (
     <Screen title="Confirm the loan">
@@ -121,8 +129,8 @@ export function BConfirm() {
         <div><dt>Date</dt><dd>{fmt(l.date)}</dd></div>
         {l.note && <div><dt>Note</dt><dd>{l.note}</dd></div>}
       </dl>
-      <Otp to={'+91 ' + l.phone.slice(0, 2) + '••••••' + l.phone.slice(-2)} label="Confirm"
-        onOk={() => { set(x => ({ status: 'confirmed', history: [...x.history, [`Confirmed by ${x.person}`, TODAY]] })); go('/b/confirmed') }} />
+      <Otp to={'+91 ' + l.phone.slice(0, 2) + '••••••' + l.phone.slice(-2)} label="Confirm" onResend={() => setCheck(protoCheck)} hint="Prototype: any 6 digits work. 000000 shows the wrong-code message."
+        verify={async code => { await check(code); set(x => ({ status: 'confirmed', history: [...x.history, [`Confirmed by ${x.person}`, TODAY]] })); go('/b/confirmed') }} />
       <a className="textlink" href="#/b/dispute">Something's wrong</a>
     </Screen>
   )

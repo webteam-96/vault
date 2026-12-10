@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addDays, fmt, go, names, reminders, TODAY, useStore, whoText, type Item, type Who } from './store'
 import { Count, Doc, Field, Icon, Otp, Screen, Seal, SealAnim } from './ui'
+import { getKeys, putKeys, requestCode, session, verifyCode } from './api'
+import { createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 
 export const Welcome = () => (
   <Screen tone="welcome" foot={<a className="btn light" href="#/signup">Get started</a>}>
@@ -13,38 +15,64 @@ export const Welcome = () => (
 
 export function SignUp() {
   const [phone, setPhone] = useState('')
+  const [devCode, setDevCode] = useState<string | undefined>()
   const [sent, setSent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const send = async () => {
+    setBusy(true); setErr('')
+    try { setDevCode((await requestCode(phone)).devCode); setSent(true) }
+    catch (e) { setErr((e as Error).message) }
+    finally { setBusy(false) }
+  }
   return (
     <Screen title="Sign up" back="/welcome">
-      <form className="stack" onSubmit={e => { e.preventDefault(); setSent(true) }}>
+      <form className="stack" onSubmit={e => { e.preventDefault(); send() }}>
         <Field label="Your mobile number">
           <span className="prefixed"><b>+91</b>
             <input type="tel" inputMode="numeric" autoComplete="tel-national" required pattern="[6-9][0-9]{9}" maxLength={10} placeholder="98220 11223"
               title="A 10-digit Indian mobile number" value={phone} disabled={sent} onChange={e => setPhone(e.target.value.replace(/\D/g, ''))} />
           </span>
         </Field>
-        {!sent && <button className="btn">Send code</button>}
+        {!sent && <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send code'}</button>}
       </form>
-      {sent && <Otp to={'+91 ' + phone} onOk={() => go('/secure')} label="Continue" />}
+      <p role="alert" className="err">{err}</p>
+      {sent && (
+        <Otp to={'+91 ' + phone} label="Continue" onResend={send}
+          verify={async code => { const r = await verifyCode(phone, code); go(r.hasKeys ? '/unlock' : '/secure') }}
+          hint={devCode && <>Development build: no SMS is sent. Your code is <b>{devCode}</b>.</>} />
+      )}
     </Screen>
   )
 }
 
-const KEY = ['VLT7', 'K2QM', '9XRD', '4HNP', 'T8WC', '6JBE']
 export function Secure() {
+  const [key] = useState(newRecoveryKey)
   const [pw, setPw] = useState('')
   const [show, setShow] = useState(false)
   const [noted, setNoted] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
   const strength = pw.length < 8 ? 'Too short: use at least 8 characters' : pw.length >= 12 && /\d/.test(pw) && /[a-z]/i.test(pw) ? 'Strong' : 'Good enough'
   const copy = () => {
-    navigator.clipboard?.writeText(KEY.join('-')).catch(() => {})
+    navigator.clipboard?.writeText(key).catch(() => {})
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
+  // The vault key is made and wrapped on this device. Only the wrapped copies go to the server.
+  const finish = async () => {
+    setBusy(true); setErr('')
+    try {
+      const { vaultKey, bundle } = await createKeys(pw, key)
+      await putKeys(bundle)
+      session.vaultKey = vaultKey
+      go('/home')
+    } catch (e) { setErr((e as Error).message); setBusy(false) }
+  }
   return (
     <Screen title="Set password and recovery key" back="/signup"
-      foot={<button className="btn" disabled={pw.length < 8 || !noted} onClick={() => go('/home')}>Open my vault</button>}>
+      foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={pw.length < 8 || !noted || busy} onClick={finish}>{busy ? 'Locking your vault…' : 'Open my vault'}</button></>}>
       <Field label="Create a password" hint={pw ? strength : 'Only you know this. Vault cannot see it or reset it.'}>
         <span className="prefixed">
           <input type={show ? 'text' : 'password'} autoComplete="new-password" value={pw} onChange={e => setPw(e.target.value)} />
@@ -53,11 +81,43 @@ export function Secure() {
       </Field>
       <h2>Your recovery key</h2>
       <p>If you forget your password, this key is the only way back in. Write it on paper and keep it somewhere safe.</p>
-      <div className="key" aria-label={'Recovery key ' + KEY.join(' ')}>
-        {KEY.map((k, i) => <motion.span key={k} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + i * 0.08 }}>{k}</motion.span>)}
+      <div className="key" aria-label={'Recovery key ' + key.replaceAll('-', ' ')}>
+        {key.split('-').map((k, i) => <motion.span key={i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + i * 0.08 }}>{k}</motion.span>)}
       </div>
       <button type="button" className="btn ghost" onClick={copy}>{copied ? 'Copied' : 'Copy key'}</button>
       <label className="checkline"><input type="checkbox" checked={noted} onChange={e => setNoted(e.target.checked)} />I have written my recovery key down</label>
+    </Screen>
+  )
+}
+
+export function Unlock() {
+  const [using, setUsing] = useState<'password' | 'recovery'>('password')
+  const [secret, setSecret] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const open = async () => {
+    setBusy(true); setErr('')
+    try {
+      session.vaultKey = await unlock(await getKeys(), secret, using)
+      go('/home')
+    } catch (e) {
+      setErr(e instanceof WrongSecret ? (using === 'password' ? 'That password is not right.' : 'That recovery key is not right. Check each character.') : (e as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <Screen title="Unlock your vault" back="/signup">
+      <form className="stack" onSubmit={e => { e.preventDefault(); open() }}>
+        <p>Welcome back. Your vault is locked with a key only you hold.</p>
+        <Field label={using === 'password' ? 'Your password' : 'Your recovery key'} hint={using === 'recovery' ? 'The 24 characters you wrote down. Dashes and spaces do not matter.' : undefined}>
+          <input key={using} autoFocus type={using === 'password' ? 'password' : 'text'} autoComplete={using === 'password' ? 'current-password' : 'off'} autoCapitalize="characters" required value={secret} onChange={e => setSecret(e.target.value)} />
+        </Field>
+        <p role="alert" className="err">{err}</p>
+        <button className="btn" disabled={!secret || busy}>{busy ? 'Unlocking…' : 'Unlock'}</button>
+        <button type="button" className="textlink" onClick={() => { setUsing(using === 'password' ? 'recovery' : 'password'); setSecret(''); setErr('') }}>
+          {using === 'password' ? 'I forgot my password. Use my recovery key' : 'Use my password instead'}
+        </button>
+      </form>
     </Screen>
   )
 }
