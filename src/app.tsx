@@ -1,0 +1,123 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion, MotionConfig } from 'motion/react'
+import { useStore } from './store'
+import { Icon, Seal } from './ui'
+import * as O from './owner'
+import * as L from './loans'
+import * as F from './family'
+import * as W from './web'
+
+type Role = 'Owner' | 'Borrower' | 'Family member' | 'Vault reviewer' | 'Partner'
+type Route = { n?: number; path: string; title: string; role: Role; el: (param: string) => ReactNode; nav?: string }
+
+// Numbers match the screen list in the prototype flow document.
+const ROUTES: Route[] = [
+  { n: 1, path: '/welcome', title: 'Welcome', role: 'Owner', el: () => <O.Welcome /> },
+  { n: 2, path: '/signup', title: 'Sign up', role: 'Owner', el: () => <O.SignUp /> },
+  { n: 3, path: '/secure', title: 'Set password and recovery key', role: 'Owner', el: () => <O.Secure /> },
+  { n: 4, path: '/home', title: 'Home', role: 'Owner', el: () => <O.Home /> },
+  { n: 5, path: '/vault', title: 'My vault', role: 'Owner', el: () => <O.Vault /> },
+  { n: 6, path: '/item', nav: '/item/i1', title: 'Item detail', role: 'Owner', el: id => <O.ItemDetail id={id} /> },
+  { n: 7, path: '/add', title: 'Add an item', role: 'Owner', el: () => <O.Add /> },
+  { n: 8, path: '/photo', title: 'Take a photo', role: 'Owner', el: () => <O.Photo /> },
+  { n: 9, path: '/details', title: 'Check the details', role: 'Owner', el: () => <O.Details /> },
+  { n: 10, path: '/who', title: 'Who sees it', role: 'Owner', el: () => <O.WhoSees /> },
+  { n: 11, path: '/seal', title: 'Seal it or keep it smart', role: 'Owner', el: () => <O.SealChoice /> },
+  { n: 12, path: '/saved', title: 'Item saved', role: 'Owner', el: () => <O.Saved /> },
+  { n: 13, path: '/family', title: 'Family members', role: 'Owner', el: () => <F.Family /> },
+  { n: 14, path: '/invite', title: 'Invite a family member', role: 'Owner', el: () => <F.Invite /> },
+  { n: 15, path: '/release', title: 'Release settings', role: 'Owner', el: () => <F.Release /> },
+  { n: 16, path: '/loans', title: 'Loan tracker', role: 'Owner', el: () => <L.Loans /> },
+  { n: 17, path: '/loan-new', title: 'Record a loan', role: 'Owner', el: () => <L.LoanNew /> },
+  { n: 18, path: '/loan-sent', title: 'Loan sent for confirmation', role: 'Owner', el: () => <L.LoanSent /> },
+  { n: 19, path: '/loan', nav: '/loan/l1', title: 'Loan detail', role: 'Owner', el: id => <L.LoanDetail id={id} /> },
+  { n: 20, path: '/reminders', title: 'Reminders', role: 'Owner', el: () => <O.Reminders /> },
+  { n: 28, path: '/alert', title: 'Death reported alert', role: 'Owner', el: () => <F.Alert /> },
+  { n: 29, path: '/cancelled', title: 'Claim cancelled', role: 'Owner', el: () => <F.Cancelled /> },
+  { n: 21, path: '/b/message', title: 'Loan message with link', role: 'Borrower', el: () => <L.BMessage /> },
+  { n: 22, path: '/b/confirm', title: 'Confirm the loan', role: 'Borrower', el: () => <L.BConfirm /> },
+  { path: '/b/dispute', title: 'Dispute form', role: 'Borrower', el: () => <L.BDispute /> },
+  { n: 23, path: '/b/confirmed', title: 'Loan confirmed', role: 'Borrower', el: () => <L.BConfirmed /> },
+  { n: 24, path: '/f/home', title: 'Family home', role: 'Family member', el: () => <F.FHome /> },
+  { n: 25, path: '/f/report', title: 'Report a death', role: 'Family member', el: () => <F.FReport /> },
+  { n: 26, path: '/f/certificate', title: 'Upload the death certificate', role: 'Family member', el: () => <F.FCert /> },
+  { n: 27, path: '/f/claim', title: 'Claim received', role: 'Family member', el: () => <F.FClaim /> },
+  { n: 31, path: '/f/waiting', title: 'Waiting period', role: 'Family member', el: () => <F.FWaiting /> },
+  { n: 32, path: '/f/released', title: 'Items released', role: 'Family member', el: () => <F.FReleased /> },
+  { path: '/f/item', title: 'Released item', role: 'Family member', el: id => <O.ItemDetail id={id} readOnly /> },
+  { n: 30, path: '/review', title: 'Claim review', role: 'Vault reviewer', el: () => <W.Review /> },
+  { n: 33, path: '/partner', title: 'Partner dashboard', role: 'Partner', el: () => <W.Partner /> },
+]
+const ROLES: Role[] = ['Owner', 'Borrower', 'Family member', 'Vault reviewer', 'Partner']
+
+const read = () => location.hash.slice(1) || '/welcome'
+
+function Controls() {
+  const { s, up, reset } = useStore()
+  const c = s.claim
+  const set = (p: Partial<typeof c>) => up({ claim: { ...c, ...p } })
+  return (
+    <div className="controls">
+      <h2>Prototype controls</h2>
+      <p>Claim: {c.stage}{c.paused ? ', paused' : ''}</p>
+      <button disabled={c.stage !== 'none' && c.stage !== 'raised'} onClick={() => set({ stage: 'review' })}>Owner does not respond</button>
+      <button disabled={c.stage !== 'review' || c.agreed >= 2} onClick={() => set({ agreed: c.agreed + 1 })}>A trusted person agrees ({c.agreed} of 2)</button>
+      <button disabled={c.stage !== 'waiting' || c.paused} onClick={() => set({ stage: 'released' })}>Jump to the release date</button>
+      <button onClick={() => set({ paused: !c.paused })}>{c.paused ? 'Lift the pause' : 'Pause release (family dispute)'}</button>
+      <button onClick={reset}>Reset demo data</button>
+    </div>
+  )
+}
+
+export function App() {
+  const [h, setH] = useState(read)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const f = () => { setH(read()); setOpen(false) }
+    addEventListener('hashchange', f)
+    return () => removeEventListener('hashchange', f)
+  }, [])
+  const r = ROUTES.find(x => h === x.path || h.startsWith(x.path + '/')) ?? ROUTES[0]
+  const param = h.slice(r.path.length + 1)
+  const web = r.role === 'Vault reviewer' || r.role === 'Partner'
+  useEffect(() => { document.title = `${r.title} | Vault prototype` }, [r])
+
+  const view = (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={h} className="view" initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.22, ease: 'easeOut' }}>
+        {r.el(param)}
+      </motion.div>
+    </AnimatePresence>
+  )
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="stage">
+        <button className="strip" onClick={() => setOpen(true)} aria-expanded={open}><Icon n="list" size={18} />{r.n ? `${r.n}. ` : ''}{r.title}<span>All screens</span></button>
+        <nav className={'nav' + (open ? ' open' : '')} aria-label="Prototype screens">
+          <div className="brand"><Seal size={28} /><b>Vault</b><span>prototype</span>
+            <button className="close" onClick={() => setOpen(false)} aria-label="Close screen list"><Icon n="x" /></button>
+          </div>
+          {ROLES.map(role => (
+            <section key={role}>
+              <h2>{role}</h2>
+              <ol>
+                {ROUTES.filter(x => x.role === role && x.n).map(x => (
+                  <li key={x.path}><a href={'#' + (x.nav ?? x.path)} aria-current={x === r ? 'page' : undefined}><i>{x.n}</i>{x.title}</a></li>
+                ))}
+              </ol>
+            </section>
+          ))}
+          <Controls />
+        </nav>
+        <div className="floor">
+          {web ? <div className="desk">{view}</div> : (
+            <div className="phone">
+              {r.role === 'Borrower' && r.path !== '/b/message' && <div className="urlbar"><Icon n="lock" size={14} />vault.example/l/7Kq2</div>}
+              <div className="views">{view}</div>
+            </div>
+          )}
+        </div>
+      </div>
+    </MotionConfig>
+  )
+}

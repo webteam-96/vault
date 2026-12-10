@@ -1,0 +1,208 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { animate, motion } from 'motion/react'
+import { rupee } from './store'
+
+// One hand-drawn icon set: 24 grid, 1.75 stroke, round joins.
+const P: Record<string, string> = {
+  back: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
+  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
+  vault: 'M4 4h16v16H4z M8.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M12 8.5V7 M7 20v1.5 M17 20v1.5',
+  loans: 'M7 5h10 M7 9h10 M7 5c6 0 6 8 0 8l7 7',
+  family: 'M9 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6 M3 20c0-4 3-6 6-6s6 2 6 6 M17 11a2.5 2.5 0 1 0 0-5 M16 14c3 0 5 2 5 6',
+  plus: 'M12 5v14 M5 12h14',
+  bell: 'M6 17v-6a6 6 0 0 1 12 0v6l2 2H4z M10 21h4',
+  camera: 'M4 8h4l2-3h4l2 3h4v11H4z M12 17a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7',
+  file: 'M6 3h8l4 4v14H6z M14 3v4h4',
+  note: 'M5 4h14v16H5z M8 9h8 M8 13h8 M8 17h5',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  lock: 'M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6a3 3 0 0 0 0 6',
+  clock: 'M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18 M12 7v5l3 2',
+  alert: 'M12 3l10 18H2z M12 10v5 M12 18v.5',
+  upload: 'M12 16V4 M7 9l5-5 5 5 M4 20h16',
+  x: 'M6 6l12 12 M18 6L6 18',
+  list: 'M4 6h16 M4 12h16 M4 18h16',
+}
+export const Icon = ({ n, size = 22 }: { n: string; size?: number }) => (
+  <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={P[n]} />
+  </svg>
+)
+
+// The seal: a lac-red scalloped stamp. It appears only on sealed things.
+const scallop = (() => {
+  const n = 14, r = 42, R = 52
+  let d = ''
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2, b = ((i - 0.5) / n) * Math.PI * 2
+    const pt = `${(r * Math.cos(a)).toFixed(1)} ${(r * Math.sin(a)).toFixed(1)}`
+    d += i ? `Q${(R * Math.cos(b)).toFixed(1)} ${(R * Math.sin(b)).toFixed(1)} ${pt}` : `M${pt}`
+  }
+  return d + 'Z'
+})()
+export const SealShape = () => (
+  <g>
+    <path d={scallop} fill="var(--lac)" />
+    <circle r="31" fill="none" stroke="#fff" strokeOpacity=".3" strokeWidth="1.5" />
+    <path d="M-13 -12L0 14L13 -12" fill="none" stroke="#fff" strokeOpacity=".92" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+  </g>
+)
+export const Seal = ({ size = 24 }: { size?: number }) => (
+  <svg className="seal" width={size} height={size} viewBox="-50 -50 100 100" aria-hidden="true"><SealShape /></svg>
+)
+
+export const Doc = ({ sealed, big }: { sealed?: boolean; big?: boolean }) => (
+  <span className={'doc' + (big ? ' big' : '')} aria-hidden="true">
+    <i /><i /><i />
+    {sealed && <Seal size={big ? 60 : 22} />}
+  </span>
+)
+
+export const Status = ({ v }: { v: 'waiting' | 'confirmed' | 'disputed' }) => (
+  <span className={'pill ' + v}>
+    <Icon n={v === 'confirmed' ? 'check' : v === 'waiting' ? 'clock' : 'alert'} size={14} />
+    {v[0].toUpperCase() + v.slice(1)}
+  </span>
+)
+
+const TABS = [['/home', 'home', 'Home'], ['/vault', 'vault', 'Vault'], ['/add', 'plus', 'Add an item'], ['/loans', 'loans', 'Loans'], ['/family', 'family', 'Family']]
+function TabBar() {
+  const here = location.hash.slice(1)
+  return (
+    <nav className="tabbar" aria-label="Main">
+      {TABS.map(([path, icon, label]) => (
+        <a key={path} href={'#' + path} className={path === '/add' ? 'add' : ''} aria-current={here === path ? 'page' : undefined} aria-label={path === '/add' ? label : undefined}>
+          <Icon n={icon} />{path !== '/add' && <span>{label}</span>}
+        </a>
+      ))}
+    </nav>
+  )
+}
+
+export function Screen({ title, back, children, foot, tabs, tone }: {
+  title?: string; back?: string; children: ReactNode; foot?: ReactNode; tabs?: boolean; tone?: string
+}) {
+  return (
+    <div className={'screen ' + (tone ?? '')}>
+      {title && (
+        <header className="bar">
+          {back && <a className="iconbtn" href={'#' + back} aria-label="Back"><Icon n="back" /></a>}
+          <h1>{title}</h1>
+        </header>
+      )}
+      <main className="body">{children}</main>
+      {foot && <footer className="foot">{foot}</footer>}
+      {tabs && <TabBar />}
+    </div>
+  )
+}
+
+export const buzz = (p: number | number[]) => { try { navigator.vibrate?.(p) } catch { /* no haptics on this device */ } }
+
+// One input, so paste and SMS autofill work natively.
+export function Otp({ to, onOk, label = 'Confirm' }: { to: string; onOk: () => void; label?: string }) {
+  const [code, setCode] = useState('')
+  const [tries, setTries] = useState(3)
+  const [bad, setBad] = useState(0)
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (code === '000000') { setTries(t => t - 1); setBad(b => b + 1); setCode(''); buzz([30, 40, 30]) }
+    else onOk()
+  }
+  return (
+    <form className="otp" onSubmit={submit}>
+      <label htmlFor="otp">Enter the 6-digit code sent to {to}</label>
+      <input key={bad} id="otp" className={bad ? 'shake' : ''} autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+        value={code} disabled={tries === 0} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} aria-describedby="otp-msg" />
+      <p id="otp-msg" role="alert" className="err">
+        {bad > 0 && (tries > 0 ? `That code is not right. ${tries} ${tries === 1 ? 'try' : 'tries'} left.` : 'No tries left. Ask for a new code.')}
+      </p>
+      {tries === 0
+        ? <button type="button" className="btn ghost" onClick={() => { setTries(3); setBad(0) }}>Send a new code</button>
+        : <button className="btn" disabled={code.length < 6}>{label}</button>}
+      <p className="hint">Prototype: any 6 digits work. 000000 shows the wrong-code message.</p>
+    </form>
+  )
+}
+
+// Press and hold, so a life-or-death action cannot fire by accident.
+export function Hold({ children, onDone }: { children: ReactNode; onDone: () => void }) {
+  const [on, setOn] = useState(false)
+  const t = useRef<number | undefined>(undefined)
+  const stop = () => { setOn(false); clearTimeout(t.current); t.current = undefined }
+  const start = () => {
+    if (t.current) return
+    setOn(true)
+    t.current = window.setTimeout(() => { buzz(40); onDone() }, 1500)
+  }
+  useEffect(() => () => clearTimeout(t.current), [])
+  return (
+    <button type="button" className={'btn hold' + (on ? ' on' : '')} onPointerDown={start} onPointerUp={stop} onPointerLeave={stop}
+      onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') start() }} onKeyUp={stop} onContextMenu={e => e.preventDefault()}>
+      <span>{children}</span>
+    </button>
+  )
+}
+
+let counted = false
+export function Count({ to }: { to: number }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (counted || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const c = animate(0, to, { duration: 0.8, ease: 'easeOut', onUpdate: v => { if (ref.current) ref.current.textContent = rupee(Math.round(v)) } })
+    return () => { c.stop(); counted = true }
+  }, [to])
+  return <span ref={ref}>{rupee(to)}</span>
+}
+
+// The signature moment: a paper folds into an envelope and the seal presses down.
+export function SealAnim({ sealed }: { sealed: boolean }) {
+  useEffect(() => {
+    if (!sealed) return
+    const t = setTimeout(() => buzz(35), 600)
+    return () => clearTimeout(t)
+  }, [sealed])
+  const line = 'var(--steel-300)'
+  const paper = (
+    <>
+      <rect x="62" y="22" width="76" height="100" fill="#fff" stroke={line} />
+      {[40, 54, 68, 82, 96].map((y, i) => (
+        <motion.rect key={y} x="72" y={y} width={i === 4 ? 30 : 56} height="4" rx="2" fill={line}
+          animate={sealed ? {} : { fill: ['#b9c7c1', '#1b6b42', '#b9c7c1'] }} transition={{ delay: 0.25 + i * 0.12, duration: 0.5 }} />
+      ))}
+    </>
+  )
+  return (
+    <svg className="sealanim" viewBox="0 0 200 150" aria-hidden="true">
+      {!sealed ? paper : (
+        <>
+          <motion.g initial={{ y: 0, scale: 1, opacity: 1 }} animate={{ y: 14, scale: 0.8, opacity: 0 }} transition={{ duration: 0.35, ease: 'easeIn' }}>{paper}</motion.g>
+          <motion.g initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2, duration: 0.2 }}>
+            <rect x="32" y="38" width="136" height="92" rx="3" fill="#fff" stroke={line} />
+            <path d="M32 130L100 84L168 130" fill="none" stroke={line} />
+          </motion.g>
+          <motion.path d="M32 38L100 92L168 38Z" fill="#f1f5f3" stroke={line} strokeLinejoin="round"
+            initial={{ scaleY: -1 }} animate={{ scaleY: 1 }} transition={{ delay: 0.3, duration: 0.25, ease: 'easeOut' }} style={{ originY: 0 }} />
+          <g transform="translate(100 90) scale(.5)">
+            <motion.g initial={{ scale: 2.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.6, type: 'spring', stiffness: 520, damping: 24 }}>
+              <SealShape />
+            </motion.g>
+          </g>
+        </>
+      )}
+    </svg>
+  )
+}
+
+export const Tick = () => (
+  <svg className="tick" viewBox="0 0 64 64" aria-hidden="true">
+    <circle cx="32" cy="32" r="30" fill="none" stroke="var(--ok)" strokeWidth="2.5" />
+    <motion.path d="M19 33l9 9 17-19" fill="none" stroke="var(--ok)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"
+      initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.15, duration: 0.45, ease: 'easeOut' }} />
+  </svg>
+)
+
+export const Field = ({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) => (
+  <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
+)
