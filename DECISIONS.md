@@ -58,3 +58,5 @@
   thief with an unlocked phone cannot quietly erase what the family was left. The audit trail is kept.
 - 2026-12-11: A loan cannot be edited after recording, because the other person confirmed exact details. Delete it
   and record it again.
+
+- 2026-12-11 — Design: moved to a calm dark theme after the user pointed to the Fold app (near-black ground, hairline cards, off-white primary button, colour only for meaning). Earlier light blue (DigiLocker-like) and steel-cupboard passes were rejected by the user. Papers, the recovery key and the death certificate stay white on purpose.

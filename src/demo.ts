@@ -8,7 +8,7 @@ import { loadVault, saveItem } from './vault'
 // family member is real data in the local database. The Welcome screen offers it only in a development build,
 // where the server hands the sign-in code back instead of sending an SMS.
 // ponytail: the demo's recovery key is thrown away, so this account can only be opened with the password below.
-export const DEMO = { phone: '9811100001', password: 'demo vault 2026', name: 'Mahesh Joshi' }
+export const DEMO = { phone: '9811100021', password: 'demo vault 2026', name: 'Mahesh Joshi' }
 
 /** A picture of a paper, so photo items have something to show. */
 async function paper(title: string, lines: string[]): Promise<File> {
@@ -47,23 +47,23 @@ export async function openDemo(): Promise<void> {
   const day = (n: number) => addDays(TODAY, n)
   const say = (d: string) => new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
   const items: [Draft, boolean][] = [
-    [{ title: 'LIC term policy', type: 'Insurance policy', kind: 'photo', tab: 'family', who: 'after', members: [sunita, aarav], reminder: day(9),
-       fields: [['Policy number', '884213907'], ['Sum assured', '₹50,00,000'], ['Renewal or due date', say(day(16))], ['Reminder', say(day(9))]],
+    [{ title: 'LIC term policy', type: 'Insurance policy', kind: 'photo', tab: 'family', who: 'after', members: [sunita, aarav], reminder: day(16),
+       fields: [['Policy number', '884213907'], ['Sum assured', '₹50,00,000'], ['Renewal or due date', say(day(16))]],
        raw: { date: day(16), amount: '24000', note: 'Agent: Mr Kulkarni, 98220 55667' },
        file: await paper('LIC term policy', ['Policy no. 884213907', 'Life assured: Mahesh Joshi', 'Sum assured: Rs 50,00,000', 'Yearly premium: Rs 24,000']) }, false],
     [{ title: 'Flat sale deed, Pune', type: 'Property paper', kind: 'photo', tab: 'family', who: 'after', members: [sunita],
        fields: [['Note', 'Registered 3 Aug 2014, survey number 112/4B. The original is in the bank locker.']],
        raw: { date: '', amount: '', note: 'Registered 3 Aug 2014, survey number 112/4B. The original is in the bank locker.' },
        file: await paper('Sale deed', ['Flat 302, Shanti Niwas, Kothrud, Pune', 'Registered on 3 August 2014', 'Survey number 112/4B', 'Purchaser: Mahesh Joshi']) }, true],
-    [{ title: 'Health insurance card', type: 'Insurance policy', kind: 'photo', tab: 'family', who: 'now', members: [sunita, aarav, kavya], reminder: day(31),
-       fields: [['Policy number', 'H-20417733'], ['Cover', '₹10,00,000'], ['Renewal or due date', say(day(38))], ['Reminder', say(day(31))]],
+    [{ title: 'Health insurance card', type: 'Insurance policy', kind: 'photo', tab: 'family', who: 'now', members: [sunita, aarav, kavya], reminder: day(38),
+       fields: [['Policy number', 'H-20417733'], ['Cover', '₹10,00,000'], ['Renewal or due date', say(day(38))]],
        raw: { date: day(38), amount: '18500', note: 'Cashless at Deenanath and Sahyadri hospitals' },
        file: await paper('Family health cover', ['Policy no. H-20417733', 'Cover: Rs 10,00,000', 'Members: Mahesh, Sunita, Aarav, Kavya']) }, false],
     [{ title: 'Bank locker details', type: 'Bank or investment', kind: 'note', tab: 'family', who: 'after', members: [sunita],
        fields: [['Note', 'Locker 214, Deccan Gymkhana branch. The key is in the steel cupboard, top shelf, inside the blue tin.']],
        raw: { date: '', amount: '', note: 'Locker 214, Deccan Gymkhana branch. The key is in the steel cupboard, top shelf, inside the blue tin.' } }, true],
-    [{ title: 'Shop rent agreement', type: 'Agreement', kind: 'photo', tab: 'business', who: 'now', members: [aarav], reminder: day(52),
-       fields: [['Monthly rent', '₹42,000'], ['Renewal or due date', say(day(66))], ['Reminder', say(day(52))]],
+    [{ title: 'Shop rent agreement', type: 'Agreement', kind: 'photo', tab: 'business', who: 'now', members: [aarav], reminder: day(66),
+       fields: [['Monthly rent', '₹42,000'], ['Renewal or due date', say(day(66))]],
        raw: { date: day(66), amount: '42000', note: 'Landlord: Mr Deshpande. 11-month agreement.' },
        file: await paper('Leave and licence', ['Shop 7, Laxmi Road, Pune', 'Licensee: Joshi Stores', 'Monthly rent: Rs 42,000', 'Term: 11 months']) }, false],
     [{ title: 'GST registration', type: 'Identity document', kind: 'note', tab: 'business', who: 'me', members: [],
