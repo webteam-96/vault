@@ -387,3 +387,7 @@ dialog h2 { font-size: 21px; color: var(--ink); margin: 0; }
 .q5 { background: #f9e0da; color: var(--bad); }
 .row.danger b { color: var(--bad); }
 .row > .icon:last-child { color: var(--steel-500); }
+
+/* Phone screens scroll by touch or wheel; the bar itself is hidden, as in a native app. */
+.phone .body { scrollbar-width: none; }
+.phone .body::-webkit-scrollbar { display: none; }
