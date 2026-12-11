@@ -51,3 +51,10 @@
 - 2026-12-11: The server hands a family member their copy of an "after death" item key only once the claim is
   released. Reviewers see the claim and the certificate, never vault items.
 - 2026-12-11: Reviewers see a new claim at once but cannot act on it during the owner's 3 days.
+- 2026-12-11: A partner firm is told nothing about a number it adds, not even whether that person uses Vault,
+  until the person allows it in the app. A refusal looks the same as silence. Allowed firms get a count of reminders
+  in the next 30 days, never titles or names.
+- 2026-12-11: Deleting an account needs a fresh one-time code and is refused while a death claim is open, so a
+  thief with an unlocked phone cannot quietly erase what the family was left. The audit trail is kept.
+- 2026-12-11: A loan cannot be edited after recording, because the other person confirmed exact details. Delete it
+  and record it again.

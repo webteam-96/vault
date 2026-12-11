@@ -94,6 +94,7 @@ export const putPasswordCopy = (w: Wrapped) => call<void>('PUT', '/me/keys/passw
 export type ApiLoan = {
   id: string; dir: 'lent' | 'borrowed'; person: string; phone: string; amount: number; date: string; note: string | null
   status: 'waiting' | 'confirmed' | 'disputed'; dispute: string | null; reminder: string | null; createdAt: string; answeredAt: string | null
+  repaidAt: string | null
 }
 export type NewLoan = { dir: string; person: string; phone: string; amount: number; date: string; note: string; yourName: string }
 export const getLoans = () => call<ApiLoan[]>('GET', '/loans')
@@ -110,7 +111,7 @@ export const linkDispute = (link: string, reason: string, note: string) => call<
 
 // Phase 5: release settings, claims, family view, review
 export type Stage = 'raised' | 'review' | 'waiting' | 'released' | 'cancelled'
-export const getMe = () => call<{ phone: string; hasKeys: boolean; name: string | null; isReviewer: boolean }>('GET', '/me')
+export const getMe = () => call<{ phone: string; hasKeys: boolean; name: string | null; isReviewer: boolean; partnerFirm: string | null }>('GET', '/me')
 export const getRelease = () => call<{ days: number; trusted: string[] }>('GET', '/release')
 export const putRelease = (days: number, trusted: string[]) => call<void>('PUT', '/release', { days, trusted })
 export type OwnerAlert = { id: string; stage: Stage; claimantName: string; relation: string; raisedAt: string; reviewAt: string; releaseAt: string | null; days: number }
@@ -129,6 +130,7 @@ export type ReviewClaim = {
   id: string; stage: Stage; ownerName: string; claimantName: string; relation: string; dateOfDeath: string; raisedAt: string; reviewAt: string
   certName: string; certType: string; certVerified: boolean; needsMore: boolean; approvals: { reviewer: string; at: string }[]; approvedByMe: boolean
   agreedCount: number; trustedCount: number; days: number; releaseAt: string | null; paused: boolean
+  documents: { id: number; name: string; type: string }[]
 }
 const rc = (id: string) => `/review/claims/${id}`
 export const getReviewClaims = () => call<ReviewClaim[]>('GET', '/review/claims')
@@ -137,3 +139,17 @@ export const verifyCertificate = (id: string, ok: boolean) => call<void>('POST',
 export const approveClaim = (id: string) => call<void>('POST', rc(id) + '/approve')
 export const pauseClaim = (id: string, paused: boolean) => call<void>('POST', rc(id) + '/pause', { paused })
 export const skipWait = (id: string) => call<void>('POST', rc(id) + '/skip-wait')
+
+// Phase 6 and leftovers: partner firms, loan repaid and delete, delete account, one more claim document
+export const setLoanRepaid = (id: string, repaid: boolean) => call<void>('PUT', `/loans/${id}/repaid`, { repaid })
+export const deleteLoan = (id: string) => call<void>('DELETE', `/loans/${id}`)
+export const requestDeleteCode = () => call<{ devCode?: string }>('POST', '/me/delete-code')
+export const deleteAccount = (code: string) => call<void>('POST', '/me/delete', { code })
+export const addClaimDocument = (id: string, d: { name: string; type: string; file: string }) => call<void>('POST', `/family/claims/${id}/document`, d)
+export const getClaimDocument = async (id: string, docId: number) => new Uint8Array(await (await send('GET', `${rc(id)}/documents/${docId}`)).arrayBuffer())
+export type PartnerAsk = { id: number; firm: string; status: 'invited' | 'active' | 'declined' }
+export const getMyPartners = () => call<PartnerAsk[]>('GET', '/me/partners')
+export const answerPartner = (id: number, allow: boolean) => call<void>('POST', `/me/partners/${id}`, { allow })
+export type PartnerData = { firm: string; clients: { phone: string; status: 'invited' | 'active'; invitedAt: string; renewals: number | null }[] }
+export const getPartnerClients = () => call<PartnerData>('GET', '/partner/clients')
+export const invitePartnerClients = (phones: string[]) => call<{ added: number; invalid: string[]; already: number }>('POST', '/partner/clients', { phones })

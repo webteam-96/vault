@@ -31,6 +31,7 @@ public sealed class Api : WebApplicationFactory<Program>
         b.UseSetting("ConnectionStrings:Vault", _cs);
         b.UseSetting("Reviewers:0", "9000000001");
         b.UseSetting("Reviewers:1", "9000000002");
+        b.UseSetting("Partners:9000000011", "Mehta and Rao, Chartered Accountants");
         b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(Clock));
     }
 
@@ -1156,5 +1157,176 @@ public class ClaimTests
         await Approve(w);
         var actions = (await w.Owner.GetFromJsonAsync<JsonElement[]>("/api/me/audit"))!.Select(e => e.GetProperty("action").GetString()).ToArray();
         Assert.Equal(new[] { "claim-approved", "claim-agreed", "claim-approved", "claim-certificate-verified", "claim-raised" }, actions.Take(5));
+    }
+}
+
+public class PartnerTests
+{
+    private const string Client = "9822011223";
+    private static Task<HttpClient> Partner(Api api) => api.Owner("9000000011");
+    private static async Task<JsonElement> Row(HttpClient partner) =>
+        (await partner.GetFromJsonAsync<JsonElement>("/api/partner/clients")).GetProperty("clients").EnumerateArray().Single();
+    private static async Task<JsonElement> Invite(HttpClient partner, params string[] phones) =>
+        await (await partner.PostAsJsonAsync("/api/partner/clients", new { phones })).Content.ReadFromJsonAsync<JsonElement>();
+
+    [Fact]
+    public async Task Only_a_partner_number_reaches_the_dashboard()
+    {
+        using var api = new Api();
+        var someone = await api.Owner();
+        Assert.Equal(HttpStatusCode.Forbidden, (await someone.GetAsync("/api/partner/clients")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await someone.PostAsJsonAsync("/api/partner/clients", new { phones = new[] { "9820012345" } })).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await someone.GetFromJsonAsync<JsonElement>("/api/me")).GetProperty("partnerFirm").ValueKind);
+
+        var partner = await Partner(api);
+        Assert.Equal("Mehta and Rao, Chartered Accountants", (await partner.GetFromJsonAsync<JsonElement>("/api/me")).GetProperty("partnerFirm").GetString());
+        Assert.Equal("Mehta and Rao, Chartered Accountants", (await partner.GetFromJsonAsync<JsonElement>("/api/partner/clients")).GetProperty("firm").GetString());
+    }
+
+    [Fact]
+    public async Task Inviting_reports_bad_and_repeated_numbers()
+    {
+        using var api = new Api();
+        var partner = await Partner(api);
+        var first = await Invite(partner, Client, "12345", "9000000011", Client);
+        Assert.Equal(1, first.GetProperty("added").GetInt32());
+        Assert.Equal(new[] { "12345", "9000000011" }, first.GetProperty("invalid").EnumerateArray().Select(x => x.GetString()).ToArray());
+        Assert.Equal(1, first.GetProperty("already").GetInt32());
+        Assert.Equal(1, (await Invite(partner, Client)).GetProperty("already").GetInt32());
+        Assert.Equal("invited", (await Row(partner)).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task A_partner_learns_nothing_until_the_client_allows_it()
+    {
+        using var api = new Api();
+        var client = await api.Owner(Client);
+        await client.PostAsJsonAsync("/api/items", new { tab = "family", kind = "note", @sealed = false, who = "me", body = "{\"title\":\"LIC term policy\"}", reminder = "2026-12-20" });
+        await client.PostAsJsonAsync("/api/items", new { tab = "family", kind = "note", @sealed = false, who = "me", body = "{\"title\":\"Far away\"}", reminder = "2027-06-01" });
+        var partner = await Partner(api);
+        await Invite(partner, Client);
+
+        // The client already uses Vault, but the partner is not told so.
+        var before = await Row(partner);
+        Assert.Equal("invited", before.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, before.GetProperty("renewals").ValueKind);
+
+        var ask = (await client.GetFromJsonAsync<JsonElement[]>("/api/me/partners"))!.Single();
+        Assert.Equal("Mehta and Rao, Chartered Accountants", ask.GetProperty("firm").GetString());
+        Assert.Equal("invited", ask.GetProperty("status").GetString());
+        var url = $"/api/me/partners/{ask.GetProperty("id").GetInt64()}";
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync(url, new { allow = false })).StatusCode);
+        Assert.Equal("invited", (await Row(partner)).GetProperty("status").GetString()); // a refusal looks the same as silence
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync(url, new { allow = true })).StatusCode);
+        var after = await Row(partner);
+        Assert.Equal("active", after.GetProperty("status").GetString());
+        Assert.Equal(1, after.GetProperty("renewals").GetInt32()); // only the one due in the next 30 days
+        Assert.DoesNotContain("LIC", after.GetRawText()); // a count, never what the item is
+
+        // Another person cannot answer for the client.
+        var other = await api.Owner("9820099887");
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync(url, new { allow = false })).StatusCode);
+    }
+}
+
+public class LeftoverTests
+{
+    private static object Loan(string phone = "9820012345") => new { dir = "lent", person = "Suresh Nair", phone, amount = 75000, date = "2026-12-01", note = "Fees", yourName = "Mahesh Joshi" };
+    private static async Task<string> Record(HttpClient owner) =>
+        (await (await owner.PostAsJsonAsync("/api/loans", Loan())).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+    [Fact]
+    public async Task A_loan_can_be_marked_repaid_and_unmarked()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var id = await Record(owner);
+        Assert.Equal(JsonValueKind.Null, (await owner.GetFromJsonAsync<JsonElement[]>("/api/loans"))!.Single().GetProperty("repaidAt").ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync($"/api/loans/{id}/repaid", new { repaid = true })).StatusCode);
+        Assert.Equal(JsonValueKind.String, (await owner.GetFromJsonAsync<JsonElement[]>("/api/loans"))!.Single().GetProperty("repaidAt").ValueKind);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync($"/api/loans/{id}/repaid", new { repaid = false })).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await owner.GetFromJsonAsync<JsonElement[]>("/api/loans"))!.Single().GetProperty("repaidAt").ValueKind);
+
+        var other = await api.Owner("9820099887");
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"/api/loans/{id}/repaid", new { repaid = true })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_the_owner_can_delete_a_loan()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var id = await Record(owner);
+        var other = await api.Owner("9820099887");
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"/api/loans/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/loans/{id}")).StatusCode);
+        Assert.Empty((await owner.GetFromJsonAsync<JsonElement[]>("/api/loans"))!);
+    }
+
+    [Fact]
+    public async Task Deleting_an_account_needs_a_fresh_code_and_removes_everything()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        await owner.PostAsJsonAsync("/api/members", new { name = "Sunita Joshi", relation = "Wife", phone = "9822044556" });
+        await owner.PostAsJsonAsync("/api/items", new { tab = "family", kind = "note", @sealed = false, who = "me", body = "{\"title\":\"Note\"}" });
+        await Record(owner);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync("/api/me/delete", new { code = "000000" })).StatusCode); // no code asked for
+        var code = (await (await owner.PostAsync("/api/me/delete-code", null)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("devCode").GetString()!;
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync("/api/me/delete", new { code = code == "111111" ? "222222" : "111111" })).StatusCode);
+        Assert.Single((await owner.GetFromJsonAsync<JsonElement[]>("/api/items"))!);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsJsonAsync("/api/me/delete", new { code })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await owner.GetAsync("/api/items")).StatusCode);
+
+        // The same number starts again from nothing.
+        var (again, body) = await api.SignIn("9822011223");
+        Assert.True(body.GetProperty("isNew").GetBoolean());
+        Assert.False(body.GetProperty("hasKeys").GetBoolean());
+        await again.PutAsJsonAsync("/api/me/keys", Api.Bundle("x2"));
+        Assert.Empty((await again.GetFromJsonAsync<JsonElement[]>("/api/items"))!);
+        Assert.Empty((await again.GetFromJsonAsync<JsonElement[]>("/api/members"))!);
+        Assert.Empty((await again.GetFromJsonAsync<JsonElement[]>("/api/loans"))!);
+    }
+
+    [Fact]
+    public async Task An_account_with_an_open_death_claim_cannot_be_deleted()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var member = (await (await owner.PostAsJsonAsync("/api/members", new { name = "Sunita Joshi", relation = "Wife", phone = "9822044556" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        var sunita = await api.Owner("9822044556");
+        await sunita.PostAsJsonAsync($"/api/family/{member}/claim", new { dateOfDeath = "2026-12-08", certName = "c.jpg", certType = "image/jpeg", cert = "AQID" });
+        var code = (await (await owner.PostAsync("/api/me/delete-code", null)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("devCode").GetString()!;
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync("/api/me/delete", new { code })).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_claimant_can_send_one_more_document_when_asked()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var member = (await (await owner.PostAsJsonAsync("/api/members", new { name = "Sunita Joshi", relation = "Wife", phone = "9822044556" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        var sunita = await api.Owner("9822044556");
+        var id = (await (await sunita.PostAsJsonAsync($"/api/family/{member}/claim", new { dateOfDeath = "2026-12-08", certName = "c.jpg", certType = "image/jpeg", cert = "AQID" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        var doc = new { name = "hospital.pdf", type = "application/pdf", file = "BAUG" };
+        api.Clock.Advance(TimeSpan.FromDays(3));
+        var r1 = await api.Owner("9000000001");
+
+        Assert.Equal(HttpStatusCode.Conflict, (await sunita.PostAsJsonAsync($"/api/family/claims/{id}/document", doc)).StatusCode); // nobody asked
+        await r1.PostAsJsonAsync($"/api/review/claims/{id}/verify", new { ok = false });
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync($"/api/family/claims/{id}/document", doc)).StatusCode); // not the claimant
+        Assert.Equal(HttpStatusCode.NoContent, (await sunita.PostAsJsonAsync($"/api/family/claims/{id}/document", doc)).StatusCode);
+
+        var claim = (await r1.GetFromJsonAsync<JsonElement[]>("/api/review/claims"))!.Single();
+        Assert.False(claim.GetProperty("needsMore").GetBoolean());
+        var listed = claim.GetProperty("documents").EnumerateArray().Single();
+        Assert.Equal("hospital.pdf", listed.GetProperty("name").GetString());
+        Assert.Equal(new byte[] { 4, 5, 6 }, await r1.GetByteArrayAsync($"/api/review/claims/{id}/documents/{listed.GetProperty("id").GetInt64()}"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await sunita.GetAsync($"/api/review/claims/{id}/documents/{listed.GetProperty("id").GetInt64()}")).StatusCode);
     }
 }

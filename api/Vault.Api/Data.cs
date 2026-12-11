@@ -84,6 +84,34 @@ public class Loan
     public DateTime? AnsweredAt { get; set; }
 }
 
+/// <summary>Marks a loan as paid back. Its own table because it came after loans were first stored.</summary>
+public class LoanRepayment
+{
+    [System.ComponentModel.DataAnnotations.Key] public Guid LoanId { get; set; }
+    public DateTime At { get; set; }
+}
+
+/// <summary>A number a partner firm invited. The firm learns nothing about it until that person allows it.</summary>
+public class PartnerClient
+{
+    public long Id { get; set; }
+    public required string PartnerPhone { get; set; }
+    public required string Phone { get; set; }
+    public string Status { get; set; } = "invited"; // invited, active, declined
+    public DateTime InvitedAt { get; set; }
+}
+
+/// <summary>An extra paper the claimant sent after a reviewer asked for one.</summary>
+public class ClaimDocument
+{
+    public long Id { get; set; }
+    public Guid ClaimId { get; set; }
+    public required string Name { get; set; }
+    public required string Type { get; set; }
+    public required byte[] Bytes { get; set; }
+    public DateTime At { get; set; }
+}
+
 /// <summary>A user's display name. Its own table because the name is optional and came after sign-up.</summary>
 public class Profile
 {
@@ -172,6 +200,9 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
     public DbSet<DeathClaim> Claims => Set<DeathClaim>();
     public DbSet<ClaimApproval> ClaimApprovals => Set<ClaimApproval>();
     public DbSet<ClaimAgreement> ClaimAgreements => Set<ClaimAgreement>();
+    public DbSet<LoanRepayment> LoanRepayments => Set<LoanRepayment>();
+    public DbSet<PartnerClient> PartnerClients => Set<PartnerClient>();
+    public DbSet<ClaimDocument> ClaimDocuments => Set<ClaimDocument>();
 
     public DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -198,6 +229,9 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
         b.Entity<ClaimApproval>().HasIndex(a => new { a.ClaimId, a.ReviewerPhone }).IsUnique();
         b.Entity<ClaimAgreement>().HasIndex(a => new { a.ClaimId, a.MemberId }).IsUnique();
         b.Entity<Session>().HasIndex(s => s.TokenHash).IsUnique();
+        b.Entity<PartnerClient>().HasIndex(p => new { p.PartnerPhone, p.Phone }).IsUnique();
+        b.Entity<PartnerClient>().HasIndex(p => p.Phone);
+        b.Entity<ClaimDocument>().HasIndex(d => d.ClaimId);
         b.Entity<OtpCode>().HasIndex(c => c.Phone);
         b.Entity<AuditEntry>().HasIndex(a => a.UserId);
         b.Entity<Member>().HasIndex(m => new { m.OwnerId, m.Phone }).IsUnique();

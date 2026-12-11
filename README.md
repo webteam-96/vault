@@ -42,7 +42,8 @@ The list on the left (or "All screens" on a phone) jumps to any of the 33 screen
 
 - Real and saved: sign-up, password and recovery key, vault items, family members, who sees each item, loans and
   the other person's confirm/dispute page, release settings, reporting a death, the reviewer's check and release.
-- Demo only (nothing saved): partner dashboard.
+- Also real: the partner dashboard, marking a loan repaid, deleting a loan, deleting the account.
+- Nothing is demo data any more. What is missing for a real launch is listed in `PROGRESS.md` under "Not done".
 
 ## Trying the release journey
 
@@ -64,3 +65,11 @@ The list on the left (or "All screens" on a phone) jumps to any of the 33 screen
 ## Checks
 
 - `npm test` (encryption), `npm run build`, and `cd api && dotnet test` (server).
+
+## Trying the partner dashboard
+
+1. Open the web application, choose Partner dashboard and sign in with 9000000011 (set in
+   `api/Vault.Api/appsettings.Development.json` under `Partners`).
+2. Add the mobile number of an owner you signed up. It shows as "Invited".
+3. In the mobile app, sign in as that owner. Home shows the firm's request. Allow it.
+4. Back on the dashboard press Refresh: the client is "Active" with the number of renewals due in 30 days.

@@ -3,7 +3,7 @@ import { fmt, go, rupee, TODAY, useStore, type State } from './store'
 import { Field, Icon, Otp, Screen, Status, Tick } from './ui'
 import * as api from './api'
 
-const sum = (s: State, d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed').reduce((a, l) => a + l.amount, 0)
+const sum = (s: State, d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed' && !l.repaid).reduce((a, l) => a + l.amount, 0)
 const linkUrl = (link: string) => `${location.origin}${location.pathname}#/b/confirm/${link}`
 
 export function Loans() {
@@ -15,13 +15,13 @@ export function Loans() {
         <span><small>You have lent</small><b>{rupee(sum(s, 'lent'))}</b></span>
         <span><small>You owe</small><b>{rupee(sum(s, 'borrowed'))}</b></span>
       </div>
-      <p className="hint">Disputed loans are not counted in these totals.</p>
+      <p className="hint">Disputed and repaid loans are not counted in these totals.</p>
       {s.loans.length === 0 ? <p className="empty">No loans yet. Record one and the other person confirms it from a link.</p> : (
         <div className="tray">
           {s.loans.map(l => (
             <a className="row" key={l.id} href={'#/loan/' + l.id}>
               <span className="grow"><b>{l.person}</b><small>{l.dir === 'lent' ? 'You lent' : 'You borrowed'} on {fmt(l.date)}</small></span>
-              <span className="end"><b className="amt">{rupee(l.amount)}</b><Status v={l.status} /></span>
+              <span className="end"><b className="amt">{rupee(l.amount)}</b>{l.repaid ? <span className="pill confirmed">Repaid</span> : <Status v={l.status} />}</span>
             </a>
           ))}
         </div>
@@ -84,11 +84,27 @@ export function LoanSent() {
 export function LoanDetail({ id }: { id: string }) {
   const { s, refresh } = useStore()
   const [err, setErr] = useState('')
+  const [asking, setAsking] = useState(false)
   useEffect(() => { refresh().catch(() => {}) }, [])
   const l = s.loans.find(x => x.id === id)
   if (!l) return <Screen title="Loan" back="/loans"><p className="empty">This loan is not in your tracker.</p></Screen>
+  const act = async (f: () => Promise<void>, then?: string) => {
+    setErr('')
+    try { await f(); if (then) go(then); await refresh() } catch (x) { setErr((x as Error).message) }
+  }
   return (
-    <Screen title={l.person} back="/loans">
+    <Screen title={l.person} back="/loans" foot={asking ? (
+      <div role="alertdialog" aria-labelledby="del-q" className="stack">
+        <p id="del-q"><b>Delete this loan forever?</b> The link you sent {l.person} stops working{l.status === 'confirmed' ? ', and their confirmation is lost' : ''}.</p>
+        <div className="pair"><button className="btn ghost" onClick={() => setAsking(false)}>Keep it</button><button className="btn danger" onClick={() => act(() => api.deleteLoan(l.id), '/loans')}>Delete</button></div>
+      </div>
+    ) : (
+      <>
+        <button className="btn" onClick={() => act(() => api.setLoanRepaid(l.id, !l.repaid))}>{l.repaid ? 'Mark as not repaid' : 'Mark as repaid'}</button>
+        <button className="textlink bad" onClick={() => setAsking(true)}>Delete this loan</button>
+      </>
+    )}>
+      {l.repaid && <p className="banner"><Icon n="check" /><span><b>Repaid on {fmt(l.repaid)}.</b> It no longer counts in your totals.</span></p>}
       <div className="amount"><small>{l.dir === 'lent' ? 'You lent' : 'You borrowed'}</small><b>{rupee(l.amount)}</b><Status v={l.status} /></div>
       {l.note && <p>{l.note}</p>}
       {l.status === 'waiting' && <p className="hint">Waiting for {l.person} to answer from the link you sent.</p>}

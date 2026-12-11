@@ -11,6 +11,9 @@ public static class Staff
     // with their own sign-in and two-factor before launch.
     public static bool IsReviewer(IConfiguration cfg, string phone) => (cfg.GetSection("Reviewers").Get<string[]>() ?? []).Contains(phone);
 
+    // ponytail: partner firms are also a list in configuration ("Partners": { "<mobile>": "<firm name>" }).
+    public static string? PartnerFirm(IConfiguration cfg, string phone) => cfg[$"Partners:{phone}"];
+
     public static async Task SetName(VaultDb db, Guid userId, string name)
     {
         if (await db.Profiles.FirstOrDefaultAsync(p => p.UserId == userId) is { } p) p.Name = name;
@@ -168,6 +171,28 @@ public class FamilyController(VaultDb db) : OwnerController(db)
         return Created($"/api/family/claims/{claim.Id}", new { id = claim.Id });
     }
 
+    public record DocumentRequest(string? Name, string? Type, string? File);
+
+    [HttpPost("claims/{id:guid}/document"), RequestSizeLimit(16 * 1024 * 1024)]
+    public async Task<IActionResult> AddDocument(Guid id, DocumentRequest req)
+    {
+        var phone = await MyPhone();
+        var c = await Db.Claims.FirstOrDefaultAsync(x => x.Id == id);
+        // Only the person who raised the claim can add to it.
+        if (c is null || !await Db.Members.AnyAsync(m => m.Id == c.MemberId && m.Phone == phone)) return NotFound();
+        if (!c.NeedsMore || c.Stage(Db.Now) != "review") return Problem("Vault has not asked for another document.", statusCode: 409);
+        if (req.Name is not { Length: > 0 and <= 200 } || req.Type is not { Length: > 0 and <= 100 } || string.IsNullOrEmpty(req.File)) return Problem("Attach the document.", statusCode: 400);
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(req.File); } catch (FormatException) { return Problem("The document did not arrive intact.", statusCode: 400); }
+        if (bytes.Length is 0 or > MaxCertBytes) return Problem("The document can be up to 8 MB.", statusCode: 400);
+
+        Db.ClaimDocuments.Add(new ClaimDocument { ClaimId = id, Name = req.Name, Type = req.Type, Bytes = bytes, At = Db.Now });
+        c.NeedsMore = false; // the reviewer can now look again
+        Db.Audit(c.OwnerId, "claim-document-added");
+        await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
     [HttpPost("claims/{id:guid}/agree")]
     public async Task<IActionResult> Agree(Guid id)
     {
@@ -233,6 +258,7 @@ public class ReviewController(VaultDb db, IConfiguration cfg, IHostEnvironment e
                 id = c.Id, stage = c.Stage(now), ownerName = await Staff.NameOf(db, c.OwnerId), claimantName = m.Name, relation = m.Relation, dateOfDeath = c.DateOfDeath,
                 raisedAt = c.RaisedAt, reviewAt = c.ReviewAt, certName = c.CertName, certType = c.CertType, certVerified = c.CertVerified, needsMore = c.NeedsMore,
                 approvals = approvals.Select(a => new { reviewer = "+91 " + Phones.Mask(a.ReviewerPhone), at = a.At }), approvedByMe = approvals.Any(a => a.ReviewerPhone == phone),
+                documents = await db.ClaimDocuments.AsNoTracking().Where(d => d.ClaimId == c.Id).OrderBy(d => d.Id).Select(d => new { id = d.Id, name = d.Name, type = d.Type }).ToListAsync(),
                 agreedCount = await db.ClaimAgreements.CountAsync(a => a.ClaimId == c.Id), trustedCount = setting.TrustedIds.Length, days = setting.Days, releaseAt = c.ReleaseAt, paused = c.Paused,
             });
         }
@@ -241,6 +267,11 @@ public class ReviewController(VaultDb db, IConfiguration cfg, IHostEnvironment e
 
     [HttpGet("{id:guid}/certificate")]
     public Task<IActionResult> Certificate(Guid id) => For(id, (c, _, _) => Task.FromResult<IActionResult>(File(c.Cert, "application/octet-stream")));
+
+    [HttpGet("{id:guid}/documents/{docId:long}")]
+    public Task<IActionResult> Document(Guid id, long docId) => For(id, async (_, _, _) =>
+        await db.ClaimDocuments.AsNoTracking().Where(d => d.Id == docId && d.ClaimId == id).Select(d => d.Bytes).FirstOrDefaultAsync() is { } bytes
+            ? File(bytes, "application/octet-stream") : NotFound());
 
     [HttpPost("{id:guid}/verify")]
     public Task<IActionResult> Verify(Guid id, VerifyCertRequest req) => For(id, async (c, _, stage) =>
@@ -286,5 +317,81 @@ public class ReviewController(VaultDb db, IConfiguration cfg, IHostEnvironment e
             else return No("There is no wait to skip.");
             return await Saved(c, "claim-wait-skipped-in-development");
         });
+    }
+}
+
+/// <summary>A partner firm (such as a CA firm): who they invited, who allowed them, and how many renewals are near.</summary>
+[ApiController, Authorize, Route("api/partner/clients")]
+public class PartnerController(VaultDb db, IConfiguration cfg) : ControllerBase
+{
+    private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private Task<string> MyPhone() => db.Users.Where(u => u.Id == UserId).Select(u => u.Phone).FirstAsync();
+    public record InviteRequest(string[]? Phones);
+
+    [HttpGet]
+    public async Task<IActionResult> List()
+    {
+        var me = await MyPhone();
+        if (Staff.PartnerFirm(cfg, me) is not { } firm) return StatusCode(403);
+        var today = DateOnly.FromDateTime(db.Now.AddHours(5.5));
+        string from = today.ToString("yyyy-MM-dd"), to = today.AddDays(30).ToString("yyyy-MM-dd");
+        var clients = new List<object>();
+        foreach (var c in await db.PartnerClients.AsNoTracking().Where(p => p.PartnerPhone == me).OrderByDescending(p => p.Id).ToListAsync())
+        {
+            // Until the person allows it, the firm is told nothing: not even whether the number uses Vault.
+            int? renewals = null;
+            if (c.Status == "active" && await db.Users.Where(u => u.Phone == c.Phone).Select(u => (Guid?)u.Id).FirstOrDefaultAsync() is { } uid)
+                renewals = await db.Items.CountAsync(i => i.OwnerId == uid && i.Reminder != null && string.Compare(i.Reminder, from) >= 0 && string.Compare(i.Reminder, to) <= 0)
+                         + await db.Loans.CountAsync(l => l.OwnerId == uid && l.Reminder != null && string.Compare(l.Reminder, from) >= 0 && string.Compare(l.Reminder, to) <= 0);
+            clients.Add(new { phone = c.Phone, status = c.Status == "active" ? "active" : "invited", invitedAt = c.InvitedAt, renewals });
+        }
+        return Ok(new { firm, clients });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Invite(InviteRequest req)
+    {
+        var me = await MyPhone();
+        if (Staff.PartnerFirm(cfg, me) is null) return StatusCode(403);
+        if (req.Phones is not { Length: > 0 and <= 200 }) return Problem("Send between 1 and 200 mobile numbers.", statusCode: 400);
+
+        var invalid = req.Phones.Where(p => !Phones.IsIndianMobile(p) || p == me).Distinct().ToList();
+        var good = req.Phones.Where(p => !invalid.Contains(p)).ToList();
+        var have = await db.PartnerClients.Where(p => p.PartnerPhone == me).Select(p => p.Phone).ToListAsync();
+        var fresh = good.Distinct().Except(have).ToList();
+        db.PartnerClients.AddRange(fresh.Select(p => new PartnerClient { PartnerPhone = me, Phone = p, InvitedAt = db.Now }));
+        db.Audit(UserId, "partner-clients-invited");
+        await db.SaveChangesAsync();
+        // ponytail: no SMS provider, so no message goes out. The person sees the request inside the app.
+        return Ok(new { added = fresh.Count, invalid, already = good.Count - fresh.Count });
+    }
+}
+
+/// <summary>The client's side: firms that asked to see their status, and the answer.</summary>
+[ApiController, Authorize, Route("api/me/partners")]
+public class MyPartnersController(VaultDb db, IConfiguration cfg) : ControllerBase
+{
+    private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private Task<string> MyPhone() => db.Users.Where(u => u.Id == UserId).Select(u => u.Phone).FirstAsync();
+    public record AnswerRequest(bool Allow);
+
+    [HttpGet]
+    public async Task<IActionResult> List()
+    {
+        var me = await MyPhone();
+        var rows = await db.PartnerClients.AsNoTracking().Where(p => p.Phone == me).OrderBy(p => p.Id).ToListAsync();
+        return Ok(rows.Where(p => Staff.PartnerFirm(cfg, p.PartnerPhone) is not null).Select(p => new { id = p.Id, firm = Staff.PartnerFirm(cfg, p.PartnerPhone), status = p.Status }));
+    }
+
+    [HttpPost("{id:long}")]
+    public async Task<IActionResult> Answer(long id, AnswerRequest req)
+    {
+        var me = await MyPhone();
+        var row = await db.PartnerClients.FirstOrDefaultAsync(p => p.Id == id && p.Phone == me);
+        if (row is null) return NotFound();
+        row.Status = req.Allow ? "active" : "declined";
+        db.Audit(UserId, req.Allow ? "partner-allowed" : "partner-declined");
+        await db.SaveChangesAsync();
+        return NoContent();
     }
 }

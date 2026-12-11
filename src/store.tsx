@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import { getLoans, getMyClaim, getRelease, signOut, type ApiFamily, type ApiFamilyClaim, type ApiLoan, type OwnerAlert } from './api'
+import { getLoans, getMyClaim, getMyPartners, getRelease, signOut, type ApiFamily, type ApiFamilyClaim, type ApiLoan, type OwnerAlert, type PartnerAsk } from './api'
 import { loadFamily, loadVault } from './vault'
 
 // Everything here is the signed-in person's real data from the API. Signed out, it is empty.
@@ -20,6 +20,8 @@ export type Loan = {
   id: string; dir: 'lent' | 'borrowed'; person: string; phone: string; amount: number; date: string
   note: string; status: 'waiting' | 'confirmed' | 'disputed'; history: [string, string][]
   reminder?: string; dispute?: string
+  /** The day the owner marked it as paid back. */
+  repaid?: string
 }
 /** One owner who named this person as family: what they shared, and any claim about their death. */
 export type FamilyView = Omit<ApiFamily, 'items' | 'claim'> & { claim?: ApiFamilyClaim; items: Item[] }
@@ -30,6 +32,8 @@ export type State = {
   /** Someone has reported this owner's death and it can still be cancelled. */
   alert?: OwnerAlert
   family: FamilyView[]
+  /** Partner firms that asked to see this person's status. */
+  partners: PartnerAsk[]
   /** A death report being filled in, between its two screens. */
   report?: { memberId: string; date: string }
   draft: Draft; newId?: string; lastLoan: string
@@ -50,14 +54,14 @@ export const fmt = (s?: string) =>
   s ? new Date(s + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
 export const rupee = (n: number) => '₹' + new Intl.NumberFormat('en-IN').format(n)
 
-const empty = (): State => ({ items: [], members: [], loans: [], release: { days: 14, trusted: [] }, family: [], draft: {}, lastLoan: '' })
+const empty = (): State => ({ items: [], members: [], loans: [], release: { days: 14, trusted: [] }, family: [], partners: [], draft: {}, lastLoan: '' })
 
 /** A server time (UTC) as a local yyyy-mm-dd. */
 export const day = (utc: string) => new Date(utc.endsWith('Z') ? utc : utc + 'Z').toLocaleDateString('en-CA')
 const toLoan = (l: ApiLoan): Loan => ({
   id: l.id, dir: l.dir, person: l.person, phone: l.phone, amount: l.amount, date: l.date, note: l.note ?? '', status: l.status,
-  dispute: l.dispute ?? undefined, reminder: l.reminder ?? undefined,
-  history: [['Recorded', day(l.createdAt)], ...(l.answeredAt ? [[`${l.status === 'confirmed' ? 'Confirmed' : 'Disputed'} by ${l.person}`, day(l.answeredAt)] as [string, string]] : [])],
+  dispute: l.dispute ?? undefined, reminder: l.reminder ?? undefined, repaid: l.repaidAt ? day(l.repaidAt) : undefined,
+  history: [['Recorded', day(l.createdAt)], ...(l.answeredAt ? [[`${l.status === 'confirmed' ? 'Confirmed' : 'Disputed'} by ${l.person}`, day(l.answeredAt)] as [string, string]] : []), ...(l.repaidAt ? [['Marked as repaid', day(l.repaidAt)] as [string, string]] : [])],
 })
 
 type Patch = Partial<State> | ((s: State) => Partial<State>)
@@ -75,8 +79,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [signedIn, setSignedIn] = useState(false)
   const up = (p: Patch) => setS(s => ({ ...s, ...(typeof p === 'function' ? p(s) : p) }))
   const refresh = async (newId?: string) => {
-    const [vault, rawLoans, release, alert, family] = await Promise.all([loadVault(), getLoans(), getRelease(), getMyClaim(), loadFamily()])
-    setS(st => ({ ...st, ...vault, loans: rawLoans.map(toLoan), release, alert, family, newId, draft: {} }))
+    const [vault, rawLoans, release, alert, family, partners] = await Promise.all([loadVault(), getLoans(), getRelease(), getMyClaim(), loadFamily(), getMyPartners()])
+    setS(st => ({ ...st, ...vault, loans: rawLoans.map(toLoan), release, alert, family, partners, newId, draft: {} }))
     setSignedIn(true)
   }
   const leave = async () => {

@@ -279,13 +279,44 @@ export function FClaim({ id }: { id: string }) {
       {c?.paused && <Paused />}
       {!c && <p className="empty">No one has reported anything about {f.ownerName}.</p>}
       {c?.stage === 'cancelled' && <p className="banner"><Icon n="check" /><span><b>The claim was cancelled.</b> {f.ownerName} told Vault they are alive. Nothing was shared.</span></p>}
-      {c?.needsMore && at === 2 && <p className="banner bad"><Icon n="alert" /><span><b>We need one more document.</b> We could not verify the certificate. Please send a hospital or crematorium record to Vault support.</span></p>}
+      {c?.needsMore && at === 2 && (c.mine ? <MoreDoc id={c.id} /> : <p className="banner bad"><Icon n="alert" /><span><b>Vault needs one more document.</b> {c.claimantName} has been asked to send it.</span></p>)}
       {at > 0 && (
         <ol className="steps">
           {steps.map(([t, sub], i) => <li key={t} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}><b>{t}</b><small>{sub}</small></li>)}
         </ol>
       )}
     </Screen>
+  )
+}
+
+function MoreDoc({ id }: { id: string }) {
+  const { refresh } = useStore()
+  const [file, setFile] = useState<File>()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const sendIt = async () => {
+    if (!file) return
+    setBusy(true); setErr('')
+    try {
+      await api.addClaimDocument(id, { name: file.name, type: file.type || 'application/octet-stream', file: toBase64(new Uint8Array(await file.arrayBuffer())) })
+      await refresh()
+    } catch (e) { setErr((e as Error).message); setBusy(false) }
+  }
+  return (
+    <div className="stack">
+      <p className="banner bad"><Icon n="alert" /><span><b>We need one more document.</b> We could not verify the certificate. Please add a hospital or crematorium record, up to 8 MB.</span></p>
+      <label className="drop">
+        <Icon n={file ? 'check' : 'upload'} size={28} />
+        <b>{file?.name ?? 'Photograph or upload the record'}</b>
+        <input type="file" className="sr" accept="image/*,application/pdf" onChange={e => {
+          const x = e.target.files?.[0]
+          if (x && x.size > 8 * 1024 * 1024) { setErr(`${x.name} is larger than 8 MB.`); return }
+          setErr(''); setFile(x)
+        }} />
+      </label>
+      <button className="btn" disabled={!file || busy} onClick={sendIt}>{busy ? 'Sending…' : 'Send the document'}</button>
+      <p role="alert" className="err">{err}</p>
+    </div>
   )
 }
 

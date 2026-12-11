@@ -1,7 +1,7 @@
 # PROGRESS
 **Goal:** Build Vault (web application and mobile app) from the PRD.
 **Done-condition (phase 1):** all 33 prototype screens click through in Chrome at desktop and phone sizes; build passes.
-**Status:** Phases 1 to 5 of 6 built on web and API; phase 6 (partner) and the React Native app are not started. **Last updated:** 2026-12-11
+**Status:** All 6 phases built on web and API. Not launch-ready: needs SMS, hosting and the React Native app (see Not done). **Last updated:** 2026-12-11
 
 ## Done
 - [x] Phase 1, clickable prototype of all 33 screens. Verified in Chrome at 1440, 768 and 390x700.
@@ -33,16 +33,23 @@
   1440x900 (whole journey with an owner, two family members and two reviewers), sweep of 102 pages clean.
   All demo data and the "Prototype controls" are removed.
 
+- [x] Phase 6, partner dashboard: a firm (mobile number in the server setting `Partners`) signs in on the web
+  application, adds client numbers, and sees a client as Active with a count of renewals due in 30 days only
+  after that client allows it in the app (Home > Partner firms). Decline looks the same as no answer.
+- [x] Leftovers: mark a loan repaid (and undo), delete a loan, delete account (fresh code needed; blocked while a
+  death claim is open), upload "one more document" for a claim and the reviewer opens it.
+  92/92 API tests, 15/15 web tests. Verified in Chrome at 390x700, 768 and 1440x900; sweep clean.
+
 ## Not done
-- Phase 3 still open: delete account.
 - Phase 4 still open: Aadhaar eSign (needs a provider), sending the link by SMS (needs a provider; the owner
-  copies the link for now, and it is shown only once), editing or deleting a loan, marking a loan repaid.
+  copies the link for now, and it is shown only once), editing a loan (delete and record again instead).
 - Phase 5 still open: no message reaches anyone outside the app (the owner sees the alert only when they open
   the app; no SMS or email); "one more document" has no upload, the screen says to contact support; a family
   member who joins after an item was sealed gets their key copy only when the owner next opens their vault, so if
-  the owner dies first that item cannot be opened by them; the reviewer's session is lost on reload; the
-  "skip the wait" buttons exist only in Development.
-- Phase 6: partner dashboard still runs on demo data.
+  the owner dies first that item cannot be opened by them; the reviewer's and partner's session is lost on
+  reload; the "skip the wait" buttons exist only in Development.
+- Phase 6 still open: partners and reviewers are numbers in server settings, not accounts with their own
+  management screen; a partner sees mobile numbers only, no client names.
 - React Native mobile app: not started (decision: web first).
 - No SMS provider: the code is shown on screen in development; invites send no message.
 - SQLite with EnsureCreated, no migrations: a schema change needs a fresh database file. PostgreSQL not installed.

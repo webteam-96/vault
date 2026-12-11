@@ -7,6 +7,7 @@ namespace Vault.Api;
 
 public record LoanRequest(string? Dir, string? Person, string? Phone, long Amount, string? Date, string? Note, string? YourName);
 public record ReminderRequest(string? Reminder);
+public record RepaidRequest(bool Repaid);
 public record ConfirmRequest(string? Code);
 public record DisputeRequest(string? Reason, string? Note);
 
@@ -18,6 +19,7 @@ public class LoansController(VaultDb db) : OwnerController(db)
     {
         id = l.Id, dir = l.Dir, person = l.Person, phone = l.Phone, amount = l.Amount, date = l.Date, note = l.Note, status = l.Status,
         dispute = l.Dispute, reminder = l.Reminder, createdAt = l.CreatedAt, answeredAt = l.AnsweredAt,
+        repaidAt = Db.LoanRepayments.Where(r => r.LoanId == l.Id).Select(r => (DateTime?)r.At).FirstOrDefault(),
     }).ToListAsync());
 
     [HttpPost]
@@ -58,6 +60,31 @@ public class LoansController(VaultDb db) : OwnerController(db)
         if (loan is null) return NotFound();
         if (req.Reminder is not null && !DateOnly.TryParseExact(req.Reminder, "yyyy-MM-dd", out _)) return Problem("The reminder date is not valid.", statusCode: 400);
         loan.Reminder = req.Reminder;
+        await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpPut("{id:guid}/repaid")]
+    public async Task<IActionResult> SetRepaid(Guid id, RepaidRequest req)
+    {
+        if (!await Db.Loans.AnyAsync(l => l.Id == id && l.OwnerId == UserId)) return NotFound();
+        var done = await Db.LoanRepayments.FirstOrDefaultAsync(r => r.LoanId == id);
+        if (req.Repaid && done is null) Db.LoanRepayments.Add(new LoanRepayment { LoanId = id, At = Db.Now });
+        if (!req.Repaid && done is not null) Db.LoanRepayments.Remove(done);
+        Db.Audit(UserId, req.Repaid ? "loan-repaid" : "loan-repaid-undone");
+        await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // Deleting also kills the other person's link, because the link is looked up on this row.
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id)
+    {
+        var loan = await Db.Loans.FirstOrDefaultAsync(l => l.Id == id && l.OwnerId == UserId);
+        if (loan is null) return NotFound();
+        Db.Loans.Remove(loan);
+        await Db.LoanRepayments.Where(r => r.LoanId == id).ExecuteDeleteAsync();
+        Db.Audit(UserId, "loan-deleted");
         await Db.SaveChangesAsync();
         return NoContent();
     }

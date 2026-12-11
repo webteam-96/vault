@@ -18,6 +18,8 @@ const ROUTES: Route[] = [
   { n: 3, path: '/secure', title: 'Set password and recovery key', role: 'Owner', el: () => <O.Secure /> },
   { path: '/unlock', title: 'Unlock your vault', role: 'Owner', el: () => <O.Unlock /> },
   { path: '/password', title: 'Change password', role: 'Owner', el: () => <O.Password /> },
+  { path: '/partners', title: 'Partner firms', role: 'Owner', el: () => <O.Partners /> },
+  { path: '/delete-account', title: 'Delete account', role: 'Owner', el: () => <O.DeleteAccount /> },
   { n: 4, path: '/home', title: 'Home', role: 'Owner', el: () => <O.Home /> },
   { n: 5, path: '/vault', title: 'My vault', role: 'Owner', el: () => <O.Vault /> },
   { n: 6, path: '/item', nav: '/item/i1', title: 'Item detail', role: 'Owner', el: id => <O.ItemDetail id={id} /> },
@@ -97,7 +99,7 @@ export function App({ app }: { app: keyof typeof APPS }) {
           <div className="brand"><Seal size={28} /><b>Vault</b><span>{A.name}</span>
             <button className="close" onClick={() => setOpen(false)} aria-label="Close screen list"><Icon n="x" /></button>
           </div>
-          <p className="navnote">Everything is real and saved, except the partner dashboard, which is still a demo.</p>
+          <p className="navnote">Everything here is real and saved on the server.</p>
           {A.roles.map(role => (
             <section key={role}>
               <h2>{role}</h2>

@@ -61,7 +61,7 @@ public class AuthController(VaultDb db, IHostEnvironment env) : ControllerBase
 }
 
 [ApiController, Authorize, Route("api/me")]
-public class MeController(VaultDb db, IConfiguration cfg) : ControllerBase
+public class MeController(VaultDb db, IConfiguration cfg, IHostEnvironment env) : ControllerBase
 {
     private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
@@ -70,7 +70,7 @@ public class MeController(VaultDb db, IConfiguration cfg) : ControllerBase
     {
         var u = await db.Users.AsNoTracking().FirstAsync(x => x.Id == UserId);
         var name = await db.Profiles.Where(p => p.UserId == u.Id).Select(p => p.Name).FirstOrDefaultAsync();
-        return Ok(new { phone = u.Phone, hasKeys = u.KeyBundle is not null, name, isReviewer = Staff.IsReviewer(cfg, u.Phone) });
+        return Ok(new { phone = u.Phone, hasKeys = u.KeyBundle is not null, name, isReviewer = Staff.IsReviewer(cfg, u.Phone), partnerFirm = Staff.PartnerFirm(cfg, u.Phone) });
     }
 
     public record NameRequest(string? Name);
@@ -82,6 +82,54 @@ public class MeController(VaultDb db, IConfiguration cfg) : ControllerBase
         if (name.Length is 0 or > 80) return Problem("Enter your name.", statusCode: 400);
         await Staff.SetName(db, UserId, name);
         await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // Deleting the account cannot be undone, so it needs a fresh code even from a signed-in device.
+    [HttpPost("delete-code")]
+    public async Task<IActionResult> DeleteCode()
+    {
+        if (!env.IsDevelopment()) return Problem("Deleting an account is not available yet.", statusCode: 503); // no SMS provider
+        return await Otps.Issue(db, $"delete:{UserId}") is { } code ? Ok(new { devCode = code }) : Problem("Too many codes requested. Try again in an hour.", statusCode: 429);
+    }
+
+    public record DeleteRequest(string? Code);
+
+    [HttpPost("delete")]
+    public async Task<IActionResult> Delete(DeleteRequest req)
+    {
+        var id = UserId;
+        var (ok, problem) = await Otps.Check(db, $"delete:{id}", req.Code);
+        if (!ok) return BadRequest(problem);
+        // A reported death must be cancelled first, or the family would lose what was left for them without a word.
+        if (await db.Claims.AnyAsync(c => c.OwnerId == id && c.Status == "open"))
+            return Problem("Someone has reported your death. Cancel that claim before deleting your account.", statusCode: 409);
+
+        var phone = await db.Users.Where(u => u.Id == id).Select(u => u.Phone).FirstAsync();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.SaveChangesAsync(); // the spent code, before the bulk deletes below remove its row
+        var claims = db.Claims.Where(c => c.OwnerId == id).Select(c => c.Id);
+        await db.ClaimApprovals.Where(a => claims.Contains(a.ClaimId)).ExecuteDeleteAsync();
+        await db.ClaimAgreements.Where(a => claims.Contains(a.ClaimId)).ExecuteDeleteAsync();
+        await db.ClaimDocuments.Where(d => claims.Contains(d.ClaimId)).ExecuteDeleteAsync();
+        await db.Claims.Where(c => c.OwnerId == id).ExecuteDeleteAsync();
+        var items = db.Items.Where(i => i.OwnerId == id).Select(i => i.Id);
+        await db.ItemAccess.Where(a => items.Contains(a.ItemId)).ExecuteDeleteAsync();
+        await db.Items.Where(i => i.OwnerId == id).ExecuteDeleteAsync();
+        await db.Members.Where(m => m.OwnerId == id).ExecuteDeleteAsync();
+        var loans = db.Loans.Where(l => l.OwnerId == id).Select(l => l.Id);
+        await db.LoanRepayments.Where(r => loans.Contains(r.LoanId)).ExecuteDeleteAsync();
+        await db.Loans.Where(l => l.OwnerId == id).ExecuteDeleteAsync();
+        await db.ReleaseSettings.Where(r => r.OwnerId == id).ExecuteDeleteAsync();
+        await db.Profiles.Where(p => p.UserId == id).ExecuteDeleteAsync();
+        await db.PartnerClients.Where(p => p.Phone == phone).ExecuteDeleteAsync();
+        await db.Sessions.Where(s => s.UserId == id).ExecuteDeleteAsync();
+        await db.OtpCodes.Where(c => c.Phone == phone || c.Phone == $"delete:{id}").ExecuteDeleteAsync();
+        await db.Users.Where(u => u.Id == id).ExecuteDeleteAsync();
+        // The audit trail stays: it holds actions and times, never contents.
+        db.Audit(id, "account-deleted");
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return NoContent();
     }
 

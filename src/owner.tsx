@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addDays, fmt, go, names, reminders, rupee, TODAY, useStore, whoText, type Item, type Who } from './store'
 import { Count, Doc, Field, Icon, Otp, Screen, Seal, SealAnim } from './ui'
-import { deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, startSession, verifyCode } from './api'
+import { answerPartner, deleteAccount, deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, requestDeleteCode, startSession, verifyCode } from './api'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
 
@@ -183,7 +183,7 @@ export function Password() {
 
 export function Home() {
   const { s, leave } = useStore()
-  const sum = (d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed').reduce((a, l) => a + l.amount, 0)
+  const sum = (d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed' && !l.repaid).reduce((a, l) => a + l.amount, 0)
   const next = reminders(s).slice(0, 3)
   return (
     <Screen tabs>
@@ -193,6 +193,7 @@ export function Home() {
       </div>
       {s.alert && <a className="banner bad" href="#/alert"><Icon n="alert" /><span><b>Your death has been reported.</b> See who reported it and cancel it.</span></a>}
       {s.family.length > 0 && <a className="banner" href="#/f/home"><Icon n="family" /><span><b>Shared with you.</b> See what {s.family.map(f => f.ownerName).join(' and ')} shared with you.</span></a>}
+      {s.partners.some(p => p.status === 'invited') && <a className="banner" href="#/partners"><Icon n="eye" /><span><b>{s.partners.find(p => p.status === 'invited')!.firm} asked to see your status.</b> Allow or decline.</span></a>}
       {s.items.length === 0 && <a className="banner" href="#/add"><Icon n="plus" /><span><b>Your vault is empty.</b> Add your first paper, photo or note.</span></a>}
       <a className="ledger" href="#/loans">
         <span><small>You have lent</small><b><Count to={sum('lent')} /></b></span>
@@ -210,6 +211,53 @@ export function Home() {
       )}
       <a className="textlink" href="#/reminders">See all reminders</a>
       <span className="account"><a className="textlink" href="#/password">Change password</a><button className="textlink" onClick={async () => { await leave(); go('/welcome') }}>Sign out</button></span>
+      <span className="account">{s.partners.length > 0 && <a className="textlink" href="#/partners">Partner firms</a>}<a className="textlink bad" href="#/delete-account">Delete account</a></span>
+    </Screen>
+  )
+}
+
+export function Partners() {
+  const { s, refresh } = useStore()
+  const [err, setErr] = useState('')
+  const answer = async (id: number, allow: boolean) => {
+    setErr('')
+    try { await answerPartner(id, allow); await refresh() } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <Screen title="Partner firms" back="/home">
+      <p>A firm you allow sees that you use Vault and how many of your reminders fall in the next 30 days. It never sees your items, your loans or any names.</p>
+      {s.partners.length === 0 && <p className="empty">No firm has asked to see your status.</p>}
+      {s.partners.map(p => (
+        <section className="stack" key={p.id}>
+          <div className="tray"><div className="row"><span className="grow"><b>{p.firm}</b><small>{p.status === 'active' ? 'You allowed this firm.' : p.status === 'declined' ? 'You declined. The firm is not told.' : 'Waiting for your answer.'}</small></span></div></div>
+          {p.status === 'active'
+            ? <button className="btn ghost" onClick={() => answer(p.id, false)}>Stop sharing</button>
+            : <div className="pair">{p.status === 'invited' && <button className="btn ghost" onClick={() => answer(p.id, false)}>Decline</button>}<button className="btn" onClick={() => answer(p.id, true)}>Allow</button></div>}
+        </section>
+      ))}
+      <p role="alert" className="err">{err}</p>
+    </Screen>
+  )
+}
+
+export function DeleteAccount() {
+  const { s, leave } = useStore()
+  const [devCode, setDevCode] = useState<string>()
+  const [sent, setSent] = useState(false)
+  const [err, setErr] = useState('')
+  const send = async () => {
+    setErr('')
+    try { setDevCode((await requestDeleteCode()).devCode); setSent(true) } catch (e) { setErr((e as Error).message) }
+  }
+  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`
+  return (
+    <Screen title="Delete account" back="/home" tone="grave">
+      <p className="lead"><b>This deletes your vault forever.</b></p>
+      <p>{n(s.items.length, 'item', 'items')}, {n(s.members.length, 'family member', 'family members')} and {n(s.loans.length, 'loan', 'loans')} are removed. Your family will never receive what you left for them. No one at Vault can bring it back.</p>
+      {!sent ? <button className="btn danger" onClick={send}>Send me a code to delete</button>
+        : <Otp to="your mobile number" label="Delete my account forever" onResend={send} hint={devCode && <>Development build: no SMS is sent. Your code is <b>{devCode}</b>.</>}
+            verify={async code => { await deleteAccount(code); await leave(); go('/welcome') }} />}
+      <p role="alert" className="err">{err}</p>
     </Screen>
   )
 }
