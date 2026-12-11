@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { signOut } from './api'
 import { loadVault } from './vault'
 
@@ -83,7 +83,16 @@ type Store = {
 const Ctx = createContext<Store | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [s, setS] = useState(seed)
+  // ponytail: the demo claim is mirrored through localStorage so the mobile app and the web application (separate
+  // pages) see the same claim. Goes away when phase 5 puts claims on the server.
+  const savedClaim = () => { try { return JSON.parse(localStorage.getItem('vault-demo-claim') ?? 'null') as Claim | null } catch { return null } }
+  const [s, setS] = useState(() => { const d = seed(); return { ...d, claim: savedClaim() ?? d.claim } })
+  useEffect(() => { try { localStorage.setItem('vault-demo-claim', JSON.stringify(s.claim)) } catch { /* private mode */ } }, [s.claim])
+  useEffect(() => {
+    const f = (e: StorageEvent) => { const c = e.key === 'vault-demo-claim' && savedClaim(); if (c) setS(st => ({ ...st, claim: c })) }
+    addEventListener('storage', f)
+    return () => removeEventListener('storage', f)
+  }, [])
   const [signedIn, setSignedIn] = useState(false)
   const real = useRef(false)
   const up = (p: Patch) => setS(s => ({ ...s, ...(typeof p === 'function' ? p(s) : p) }))

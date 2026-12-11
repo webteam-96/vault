@@ -50,10 +50,13 @@ const ROUTES: Route[] = [
   { n: 30, path: '/review', title: 'Claim review', role: 'Vault reviewer', el: () => <W.Review /> },
   { n: 33, path: '/partner', title: 'Partner dashboard', role: 'Partner', el: () => <W.Partner /> },
 ]
-const ROLES: Role[] = ['Owner', 'Borrower', 'Family member', 'Vault reviewer', 'Partner']
+// Two separate apps share this shell: the mobile app (index.html) and the web application (web.html).
+const APPS = {
+  mobile: { roles: ['Owner', 'Borrower', 'Family member'] as Role[], home: '/welcome', name: 'mobile app', other: 'web.html', otherName: 'Open the web application' },
+  web: { roles: ['Vault reviewer', 'Partner'] as Role[], home: '/review', name: 'web application', other: './', otherName: 'Open the mobile app' },
+}
 
 const OPEN = ['/welcome', '/signup', '/secure', '/unlock'] // owner screens that work before sign-in
-const read = () => location.hash.slice(1) || '/welcome'
 
 function Controls() {
   const { s, up, reset } = useStore()
@@ -72,7 +75,9 @@ function Controls() {
   )
 }
 
-export function App() {
+export function App({ app }: { app: keyof typeof APPS }) {
+  const A = APPS[app]
+  const read = () => location.hash.slice(1) || A.home
   const [h, setH] = useState(read)
   const [open, setOpen] = useState(false)
   const [boot, setBoot] = useState(true)
@@ -83,10 +88,11 @@ export function App() {
     addEventListener('hashchange', f)
     return () => removeEventListener('hashchange', f)
   }, [])
-  const r = ROUTES.find(x => h === x.path || h.startsWith(x.path + '/')) ?? ROUTES[0]
+  const mine = ROUTES.filter(x => A.roles.includes(x.role))
+  const r = mine.find(x => h === x.path || h.startsWith(x.path + '/')) ?? mine.find(x => x.path === A.home)!
   const param = h.slice(r.path.length + 1)
-  const web = r.role === 'Vault reviewer' || r.role === 'Partner'
-  useEffect(() => { document.title = `${r.title} | Vault prototype` }, [r])
+  const web = app === 'web'
+  useEffect(() => { document.title = `${r.title} | Vault ${A.name}` }, [r])
 
   const view = (
     <AnimatePresence mode="wait" initial={false}>
@@ -106,11 +112,11 @@ export function App() {
       <div className="stage">
         <button className="strip" onClick={() => setOpen(true)} aria-expanded={open}><Icon n="list" size={18} />{r.n ? `${r.n}. ` : ''}{r.title}<span>All screens</span></button>
         <nav className={'nav' + (open ? ' open' : '')} aria-label="Prototype screens">
-          <div className="brand"><Seal size={28} /><b>Vault</b><span>prototype</span>
+          <div className="brand"><Seal size={28} /><b>Vault</b><span>{A.name}</span>
             <button className="close" onClick={() => setOpen(false)} aria-label="Close screen list"><Icon n="x" /></button>
           </div>
           <p className="navnote">The owner's vault and family list are real and saved. Loans, claims, the reviewer and the partner screens still run on demo data.</p>
-          {ROLES.map(role => (
+          {A.roles.map(role => (
             <section key={role}>
               <h2>{role}</h2>
               <ol>
@@ -121,6 +127,7 @@ export function App() {
             </section>
           ))}
           <Controls />
+          <a className="navnote other" href={A.other}>{A.otherName}</a>
         </nav>
         <div className="floor">
           {web ? <div className="desk">{view}</div> : (

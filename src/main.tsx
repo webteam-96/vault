@@ -4,4 +4,4 @@ import './styles.css'
 import { App } from './app'
 import { StoreProvider } from './store'
 
-createRoot(document.getElementById('root')!).render(<StoreProvider><App /></StoreProvider>)
+createRoot(document.getElementById('root')!).render(<StoreProvider><App app={document.documentElement.dataset.app === 'web' ? 'web' : 'mobile'} /></StoreProvider>)
