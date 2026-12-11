@@ -1,12 +1,14 @@
-import { useState } from 'react'
-import { fmt, go, OWNER, rupee, TODAY, useStore, type Loan, type State } from './store'
+import { useEffect, useState, type ReactNode } from 'react'
+import { fmt, go, rupee, TODAY, useStore, type State } from './store'
 import { Field, Icon, Otp, Screen, Status, Tick } from './ui'
+import * as api from './api'
 
 const sum = (s: State, d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed').reduce((a, l) => a + l.amount, 0)
-const patch = (s: State, id: string, p: (l: Loan) => Partial<Loan>) => ({ loans: s.loans.map(l => (l.id === id ? { ...l, ...p(l) } : l)) })
+const linkUrl = (link: string) => `${location.origin}${location.pathname}#/b/confirm/${link}`
 
 export function Loans() {
-  const { s, signedIn } = useStore()
+  const { s, refresh } = useStore()
+  useEffect(() => { refresh().catch(() => {}) }, []) // the other person may have answered since this was last loaded
   return (
     <Screen title="Loan tracker" tabs foot={<a className="btn" href="#/loan-new">Record a loan</a>}>
       <div className="ledger">
@@ -14,7 +16,6 @@ export function Loans() {
         <span><small>You owe</small><b>{rupee(sum(s, 'borrowed'))}</b></span>
       </div>
       <p className="hint">Disputed loans are not counted in these totals.</p>
-      {signedIn && <p className="banner"><Icon n="alert" /><span><b>Loans are not saved yet.</b> Anything you record here is lost when you close the app.</span></p>}
       {s.loans.length === 0 ? <p className="empty">No loans yet. Record one and the other person confirms it from a link.</p> : (
         <div className="tray">
           {s.loans.map(l => (
@@ -30,26 +31,33 @@ export function Loans() {
 }
 
 export function LoanNew() {
-  const { up } = useStore()
+  const { up, refresh } = useStore()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
   return (
-    <Screen title="Record a loan" back="/loans" foot={<button className="btn" form="loan">Send for confirmation</button>}>
-      <form id="loan" className="stack" onSubmit={e => {
+    <Screen title="Record a loan" back="/loans" foot={<><p role="alert" className="err">{err}</p><button className="btn" form="loan" disabled={busy}>{busy ? 'Saving…' : 'Save and get the link'}</button></>}>
+      <form id="loan" className="stack" onSubmit={async e => {
         e.preventDefault()
         const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
-        const id = 'l' + Date.now()
-        const loan: Loan = { id, dir: f.dir as Loan['dir'], person: f.person, phone: f.phone, amount: Number(f.amount), date: f.date, note: f.note, status: 'waiting', history: [['Recorded', TODAY]] }
-        up(s => ({ loans: [loan, ...s.loans], lastLoan: id }))
-        go('/loan-sent')
+        setBusy(true); setErr('')
+        try {
+          const { id, link } = await api.recordLoan({ dir: f.dir, person: f.person, phone: f.phone, amount: Number(f.amount), date: f.date, note: f.note, yourName: f.yourName })
+          try { localStorage.setItem('vault-your-name', f.yourName) } catch { /* private mode: ask again next time */ }
+          await refresh()
+          up({ lastLoan: id, lastLink: link })
+          go('/loan-sent')
+        } catch (x) { setErr((x as Error).message); setBusy(false) }
       }}>
         <div className="seg">
           <label><input type="radio" name="dir" value="lent" defaultChecked />I lent</label>
           <label><input type="radio" name="dir" value="borrowed" />I borrowed</label>
         </div>
-        <Field label="Person"><input name="person" required defaultValue="Suresh Nair" autoComplete="off" /></Field>
-        <Field label="Their mobile number" hint="We send the confirmation link here."><input name="phone" type="tel" inputMode="numeric" required pattern="[6-9][0-9]{9}" maxLength={10} title="A 10-digit Indian mobile number" defaultValue="9820012345" /></Field>
-        <Field label="Amount (₹)"><input name="amount" type="number" inputMode="numeric" required min={1} defaultValue={75000} /></Field>
+        <Field label="Person"><input name="person" required maxLength={80} autoComplete="off" /></Field>
+        <Field label="Their mobile number" hint="The code that confirms the loan goes to this number."><input name="phone" type="tel" inputMode="numeric" required pattern="[6-9][0-9]{9}" maxLength={10} title="A 10-digit Indian mobile number" /></Field>
+        <Field label="Amount (₹)"><input name="amount" type="number" inputMode="numeric" required min={1} max={1000000000} step={1} /></Field>
         <Field label="Date"><input name="date" type="date" required max={TODAY} defaultValue={TODAY} /></Field>
-        <Field label="Note"><textarea name="note" rows={2} defaultValue="For college fees" /></Field>
+        <Field label="Note"><textarea name="note" rows={2} maxLength={500} /></Field>
+        <Field label="Your name" hint="Shown to them, so they know who is asking."><input name="yourName" required maxLength={80} autoComplete="name" defaultValue={(() => { try { return localStorage.getItem('vault-your-name') ?? '' } catch { return '' } })()} /></Field>
       </form>
     </Screen>
   )
@@ -57,115 +65,148 @@ export function LoanNew() {
 
 export function LoanSent() {
   const { s } = useStore()
-  const l = s.loans.find(x => x.id === s.lastLoan) ?? s.loans[0]
+  const l = s.loans.find(x => x.id === s.lastLoan)
+  const [copied, setCopied] = useState(false)
+  if (!l || !s.lastLink) return <Screen title="Loan saved" back="/loans" foot={<a className="btn" href="#/loan-new">Record a loan</a>}><p>The link for a loan is shown once, right after you record it.</p></Screen>
+  const url = linkUrl(s.lastLink)
   return (
     <Screen tone="center" foot={<a className="btn" href="#/loans">Back to loans</a>}>
       <span className="waiting-dot" aria-hidden="true"><Icon n="clock" size={36} /></span>
-      <h1>Sent to {l.person}</h1>
-      <p>We sent a message with a link to +91 {l.phone}. This loan of <b>{rupee(l.amount)}</b> shows as waiting until they confirm it.</p>
-      <Status v={l.status} />
+      <h1>Send this link to {l.person}</h1>
+      <p>Vault does not send messages yet. Copy the link and send it yourself. This loan of <b>{rupee(l.amount)}</b> shows as waiting until they confirm it.</p>
+      <input className="linkbox" readOnly aria-label="Confirmation link" value={url} onFocus={e => e.target.select()} />
+      <button className="btn ghost" onClick={() => navigator.clipboard.writeText(url).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : 'Copy the link'}</button>
+      <p className="hint">Copy it now: this link is shown only once.</p>
     </Screen>
   )
 }
 
 export function LoanDetail({ id }: { id: string }) {
-  const { s, up } = useStore()
+  const { s, refresh } = useStore()
+  const [err, setErr] = useState('')
+  useEffect(() => { refresh().catch(() => {}) }, [])
   const l = s.loans.find(x => x.id === id)
   if (!l) return <Screen title="Loan" back="/loans"><p className="empty">This loan is not in your tracker.</p></Screen>
-  const signed = l.history.some(h => h[0].includes('eSign'))
   return (
     <Screen title={l.person} back="/loans">
       <div className="amount"><small>{l.dir === 'lent' ? 'You lent' : 'You borrowed'}</small><b>{rupee(l.amount)}</b><Status v={l.status} /></div>
       {l.note && <p>{l.note}</p>}
+      {l.status === 'waiting' && <p className="hint">Waiting for {l.person} to answer from the link you sent.</p>}
       {l.dispute && <p className="banner bad"><Icon n="alert" /><span><b>{l.person} says:</b> {l.dispute}</span></p>}
       <h2>History</h2>
       <ol className="history">{l.history.map(([what, when], i) => <li key={i}><b>{what}</b><time>{fmt(when)}</time></li>)}</ol>
       <Field label="Repayment reminder" hint={l.reminder ? `Shown under Reminders for ${fmt(l.reminder)}.` : 'Pick a date and it appears under Reminders.'}>
-        <input type="date" min={TODAY} value={l.reminder ?? ''} onChange={e => up(st => patch(st, l.id, () => ({ reminder: e.target.value || undefined })))} />
+        <input type="date" min={TODAY} value={l.reminder ?? ''} onChange={async e => {
+          setErr('')
+          try { await api.setLoanReminder(l.id, e.target.value || null); await refresh() } catch (x) { setErr((x as Error).message) }
+        }} />
       </Field>
-      <button className="btn ghost" disabled={signed} onClick={() => up(st => patch(st, l.id, x => ({ history: [...x.history, ['Sent for Aadhaar eSign', TODAY]] })))}>
-        {signed ? 'Sent for Aadhaar eSign' : 'Sign with Aadhaar eSign'}
-      </button>
+      <p role="alert" className="err">{err}</p>
+      <p className="hint">Signing with Aadhaar eSign is not available yet.</p>
     </Screen>
   )
 }
 
-// Borrower: a web page opened from a message link, no app.
-const useLoan = () => {
-  const { s, up } = useStore()
-  const l = s.loans.find(x => x.id === s.lastLoan) ?? s.loans[0]
-  return { l, set: (p: (l: Loan) => Partial<Loan>) => up(st => patch(st, l.id, p)) }
+// The other person: a web page opened from a link, no app and no account.
+function useLink(param: string) {
+  const { s } = useStore()
+  const link = param || s.lastLink || ''
+  const [loan, setLoan] = useState<api.LinkLoan>()
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    if (!link) return
+    let gone = false
+    api.getLinkLoan(link).then(x => { if (!gone) setLoan(x) }, e => { if (!gone) setErr((e as api.ApiError).status === 404 ? 'This link does not work. Ask for a new one.' : (e as Error).message) })
+    return () => { gone = true }
+  }, [link])
+  return { link, loan, err }
+}
+
+function Linked({ title, back, x, children }: { title: string; back?: string; x: ReturnType<typeof useLink>; children: (l: api.LinkLoan) => ReactNode }) {
+  if (!x.link) return <Screen title={title}><p className="empty">Open the link from the message you were sent.</p></Screen>
+  if (x.err) return <Screen title={title}><p className="banner bad"><Icon n="alert" /><span>{x.err}</span></p></Screen>
+  if (!x.loan) return <Screen title={title}><p className="empty">Opening…</p></Screen>
+  return <Screen title={title} back={back}>{children(x.loan)}</Screen>
 }
 
 export function BMessage() {
-  const { l } = useLoan()
+  const { s } = useStore()
+  const l = s.loans.find(x => x.id === s.lastLoan)
+  if (!l || !s.lastLink) return <Screen title="Messages" tone="sms"><p className="hint">This screen shows the message the other person gets. Record a loan as the owner first.</p></Screen>
   return (
     <Screen title="Messages" tone="sms">
-      <p className="sender">VM-VAULTS</p>
+      <p className="sender">A message you send yourself</p>
       <div className="bubble">
-        {OWNER} has recorded that {l.dir === 'lent' ? 'he lent you' : 'he borrowed'} {rupee(l.amount)} {l.dir === 'lent' ? '' : 'from you '}on {fmt(l.date)}. Check it and confirm:{' '}
-        <a href="#/b/confirm">vault.example/l/7Kq2</a>
+        I have recorded on Vault that {l.dir === 'lent' ? 'I lent you' : 'I borrowed'} {rupee(l.amount)} {l.dir === 'lent' ? '' : 'from you '}on {fmt(l.date)}. Please check it and confirm:{' '}
+        <a href={'#/b/confirm/' + s.lastLink}>{linkUrl(s.lastLink).replace(/^https?:\/\//, '').slice(0, 34)}…</a>
       </div>
-      <p className="hint">Today, 10:42 am</p>
     </Screen>
   )
 }
 
-// Prototype stand-in for the borrower's OTP check until the loan API exists (phase 4).
-const protoCheck = () => {
-  let left = 3
-  return async (code: string) => { if (code === '000000') throw Object.assign(new Error('That code is not right.'), { triesLeft: --left }) }
-}
-
-export function BConfirm() {
-  const { l, set } = useLoan()
-  const [check, setCheck] = useState(protoCheck)
-  if (l.status !== 'waiting') return <Screen title="Confirm the loan"><p className="empty">This loan has already been answered. You do not need to do anything.</p><Status v={l.status} /></Screen>
+export function BConfirm({ link: param }: { link: string }) {
+  const x = useLink(param)
+  const [sent, setSent] = useState(false)
+  const [devCode, setDevCode] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const send = async () => {
+    setBusy(true); setErr('')
+    try { setDevCode((await api.linkCode(x.link)).devCode); setSent(true) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
   return (
-    <Screen title="Confirm the loan">
-      <p><b>{OWNER}</b> recorded this on Vault, an app for keeping family papers and loans. Check the details before you confirm.</p>
+    <Linked title="Confirm the loan" x={x}>{l => l.status !== 'waiting' ? <><p className="empty">This loan has already been answered. You do not need to do anything.</p><Status v={l.status} /></> : <>
+      <p><b>{l.ownerName}</b> recorded this on Vault, an app for keeping family papers and loans. Check the details before you confirm.</p>
       <dl className="facts">
-        <div><dt>{l.dir === 'lent' ? 'Lent to you by' : 'Borrowed from you by'}</dt><dd>{OWNER}</dd></div>
+        <div><dt>{l.dir === 'lent' ? 'Lent to you by' : 'Borrowed from you by'}</dt><dd>{l.ownerName}</dd></div>
         <div><dt>Amount</dt><dd>{rupee(l.amount)}</dd></div>
         <div><dt>Date</dt><dd>{fmt(l.date)}</dd></div>
         {l.note && <div><dt>Note</dt><dd>{l.note}</dd></div>}
       </dl>
-      <Otp to={'+91 ' + l.phone.slice(0, 2) + '••••••' + l.phone.slice(-2)} label="Confirm" onResend={() => setCheck(protoCheck)} hint="Prototype: any 6 digits work. 000000 shows the wrong-code message."
-        verify={async code => { await check(code); set(x => ({ status: 'confirmed', history: [...x.history, [`Confirmed by ${x.person}`, TODAY]] })); go('/b/confirmed') }} />
-      <a className="textlink" href="#/b/dispute">Something's wrong</a>
-    </Screen>
+      {sent
+        ? <Otp to={'+91 ' + l.phone} label="Confirm" onResend={send} hint={devCode && <>Development build: no SMS is sent. Your code is <b>{devCode}</b>.</>}
+            verify={async code => { await api.linkConfirm(x.link, code); go('/b/confirmed/' + x.link) }} />
+        : <><p role="alert" className="err">{err}</p><button className="btn" disabled={busy} onClick={send}>{busy ? 'Sending…' : `Send a code to +91 ${l.phone}`}</button></>}
+      <a className="textlink" href={'#/b/dispute/' + x.link}>Something's wrong</a>
+    </>}</Linked>
   )
 }
 
-export function BDispute() {
-  const { l, set } = useLoan()
+export function BDispute({ link: param }: { link: string }) {
+  const x = useLink(param)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
   return (
-    <Screen title="Something's wrong" back="/b/confirm" foot={<button className="btn" form="dispute">Send to {OWNER.split(' ')[0]}</button>}>
-      <form id="dispute" className="stack" onSubmit={e => {
+    <Linked title="Something's wrong" back={'/b/confirm/' + x.link} x={x}>{l => l.status !== 'waiting' ? <><p className="empty">This loan has already been answered.</p><Status v={l.status} /></> : (
+      <form className="stack" onSubmit={async e => {
         e.preventDefault()
         const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
-        set(x => ({ status: 'disputed', dispute: [f.reason, f.note].filter(Boolean).join(' '), history: [...x.history, [`Disputed by ${x.person}`, TODAY]] }))
-        go('/b/confirmed')
+        setBusy(true); setErr('')
+        try { await api.linkDispute(x.link, f.reason, f.note); go('/b/confirmed/' + x.link) } catch (z) { setErr((z as Error).message); setBusy(false) }
       }}>
         <fieldset className="opts"><legend>What is wrong with this loan of {rupee(l.amount)}?</legend>
-          {['The amount is wrong.', 'The date is wrong.', 'I never borrowed this.'].map((r, i) => (
+          {['The amount is wrong.', 'The date is wrong.', l.dir === 'lent' ? 'I never borrowed this.' : 'I never lent this.'].map((r, i) => (
             <label className="opt" key={r}><input type="radio" name="reason" value={r} required defaultChecked={i === 0} /><span><b>{r.slice(0, -1)}</b></span></label>
           ))}
         </fieldset>
-        <Field label="Note" hint="Say what the right details are."><textarea name="note" rows={3} /></Field>
+        <Field label="Note" hint="Say what the right details are."><textarea name="note" rows={3} maxLength={500} /></Field>
+        <p role="alert" className="err">{err}</p>
+        <button className="btn" disabled={busy}>{busy ? 'Sending…' : `Send to ${l.ownerName.split(' ')[0]}`}</button>
       </form>
-    </Screen>
+    )}</Linked>
   )
 }
 
-export function BConfirmed() {
-  const { l } = useLoan()
-  const ok = l.status === 'confirmed'
+export function BConfirmed({ link: param }: { link: string }) {
+  const x = useLink(param)
+  if (!x.loan) return <Linked title="Loan" x={x}>{() => null}</Linked>
+  const l = x.loan, ok = l.status === 'confirmed'
+  if (l.status === 'waiting') return <Screen title="Loan"><p className="empty">This loan has not been answered yet.</p><a className="btn" href={'#/b/confirm/' + x.link}>Check the loan</a></Screen>
   return (
     <Screen tone="center">
       {ok ? <Tick /> : <span className="waiting-dot" aria-hidden="true"><Icon n="alert" size={36} /></span>}
       <h1>{ok ? 'Loan confirmed' : 'Dispute sent'}</h1>
-      <p>{ok ? `${OWNER} can now see that you confirmed ${rupee(l.amount)}.` : `${OWNER} has been told what is wrong. The loan now shows as disputed for both of you.`}</p>
+      <p>{ok ? `${l.ownerName} can now see that you confirmed ${rupee(l.amount)}.` : `${l.ownerName} can now see what is wrong. The loan shows as disputed for both of you.`}</p>
       <a className="tray promo" href="#/welcome"><span className="grow"><b>Try Vault</b><small>Keep your own papers and loans safe, and decide who in your family sees them.</small></span><Icon n="next" /></a>
     </Screen>
   )

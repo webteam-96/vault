@@ -33,13 +33,16 @@ To stop: press Ctrl+C in each terminal.
 4. The plus button: take a photo, upload a file or write a note. Choose who sees it. Then choose
    **Seal it** (locked on your device, Vault cannot read it) or **Keep it smart** (Vault can read it, so it can remind you).
 5. Reload the page: you are still signed in. Sign out is at the bottom of Home.
+6. Loans, Record a loan. Copy the link it gives you and open it (in another tab) to confirm or dispute the loan
+   as the other person. The confirmation code is shown on the screen.
 
 The list on the left (or "All screens" on a phone) jumps to any of the 33 screens.
 
 ## What is real and what is a demo
 
-- Real and saved: sign-up, password and recovery key, vault items, family members, who sees each item.
-- Demo only (resets, nothing saved): loans, borrower page, death claim, reviewer, release, partner dashboard.
+- Real and saved: sign-up, password and recovery key, vault items, family members, who sees each item, loans and
+  the other person's confirm/dispute page.
+- Demo only (nothing saved): death claim, reviewer, release, partner dashboard.
   "Prototype controls" in the left list move the demo claim forward.
 
 ## Folders

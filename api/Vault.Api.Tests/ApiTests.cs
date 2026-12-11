@@ -15,12 +15,15 @@ namespace Vault.Api.Tests;
 /// <summary>The real API on a private in-memory database with a clock the test controls.</summary>
 public sealed class Api : WebApplicationFactory<Program>
 {
-    private readonly string _cs = $"Data Source=file:test-{Guid.NewGuid():N}?mode=memory&cache=shared";
+    private readonly string _own = $"Data Source=file:test-{Guid.NewGuid():N}?mode=memory&cache=shared";
+    /// <summary>Use another factory's database, to run a second environment against the same data.</summary>
+    public Api? Shared { get; init; }
+    private string _cs => Shared?._own ?? _own;
     private readonly SqliteConnection _keepAlive;
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.Parse("2026-12-10T10:00:00Z"));
     public string Env { get; init; } = "Development";
 
-    public Api() { _keepAlive = new SqliteConnection(_cs); _keepAlive.Open(); }
+    public Api() { _keepAlive = new SqliteConnection(_own); _keepAlive.Open(); }
 
     protected override void ConfigureWebHost(IWebHostBuilder b)
     {
@@ -641,5 +644,209 @@ public class PasswordChangeTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.CreateClient().PutAsJsonAsync("/api/me/keys/password", Wrapped("a2V5"))).StatusCode);
         var (fresh, _) = await api.SignIn();
         Assert.Equal(HttpStatusCode.Conflict, (await fresh.PutAsJsonAsync("/api/me/keys/password", Wrapped("a2V5"))).StatusCode);
+    }
+}
+
+public class LoanTests
+{
+    private static object Loan(string dir = "lent", string person = "Suresh Nair", string phone = "9820012345", long amount = 75000, string date = "2026-12-01", string yourName = "Mahesh Joshi") =>
+        new { dir, person, phone, amount, date, note = "For college fees", yourName };
+
+    private static async Task<(string id, string link)> Record(HttpClient owner, object? loan = null)
+    {
+        var r = await owner.PostAsJsonAsync("/api/loans", loan ?? Loan());
+        Assert.Equal(HttpStatusCode.Created, r.StatusCode);
+        var b = await r.Content.ReadFromJsonAsync<JsonElement>();
+        return (b.GetProperty("id").GetString()!, b.GetProperty("link").GetString()!);
+    }
+
+    private static async Task<string> Code(HttpClient c, string link) =>
+        (await (await c.PostAsync($"/api/l/{link}/otp", null)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("devCode").GetString()!;
+
+    private static async Task<JsonElement> Only(HttpClient owner) => (await owner.GetFromJsonAsync<JsonElement[]>("/api/loans"))!.Single();
+
+    [Fact]
+    public async Task A_recorded_loan_waits_for_the_other_person()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var (id, link) = await Record(owner);
+
+        var loan = await Only(owner);
+        Assert.Equal(id, loan.GetProperty("id").GetString());
+        Assert.Equal("waiting", loan.GetProperty("status").GetString());
+        Assert.Equal(75000, loan.GetProperty("amount").GetInt64());
+        Assert.True(link.Length >= 20);
+        Assert.DoesNotContain(link, loan.GetRawText()); // the link is shown once, when the loan is recorded
+    }
+
+    [Theory]
+    [InlineData("gift", "Suresh", "9820012345", 75000, "2026-12-01", "Mahesh")]
+    [InlineData("lent", "", "9820012345", 75000, "2026-12-01", "Mahesh")]
+    [InlineData("lent", "Suresh", "12345", 75000, "2026-12-01", "Mahesh")]
+    [InlineData("lent", "Suresh", "9820012345", 0, "2026-12-01", "Mahesh")]
+    [InlineData("lent", "Suresh", "9820012345", 75000, "2026-12-25", "Mahesh")] // in the future
+    [InlineData("lent", "Suresh", "9820012345", 75000, "yesterday", "Mahesh")]
+    [InlineData("lent", "Suresh", "9820012345", 75000, "2026-12-01", "")]
+    [InlineData("lent", "Suresh", "9822011223", 75000, "2026-12-01", "Mahesh")] // the owner's own number
+    public async Task A_loan_that_does_not_make_sense_is_refused(string dir, string person, string phone, long amount, string date, string yourName)
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync("/api/loans", Loan(dir, person, phone, amount, date, yourName))).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_link_shows_the_loan_without_a_session_and_without_the_full_number()
+    {
+        using var api = new Api();
+        var (_, link) = await Record(await api.Owner());
+
+        var r = await api.CreateClient().GetAsync($"/api/l/{link}");
+        var raw = await r.Content.ReadAsStringAsync();
+        var loan = JsonSerializer.Deserialize<JsonElement>(raw);
+
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Equal("Mahesh Joshi", loan.GetProperty("ownerName").GetString());
+        Assert.Equal(75000, loan.GetProperty("amount").GetInt64());
+        Assert.Equal("98••••••45", loan.GetProperty("phone").GetString());
+        Assert.DoesNotContain("9820012345", raw);
+        Assert.DoesNotContain("9822011223", raw);
+    }
+
+    [Fact]
+    public async Task A_made_up_link_is_not_found()
+    {
+        using var api = new Api();
+        await Record(await api.Owner());
+        var c = api.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync("/api/l/not-a-real-link")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.PostAsync("/api/l/not-a-real-link/otp", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_right_code_confirms_the_loan_once()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var (_, link) = await Record(owner);
+        var borrower = api.CreateClient();
+
+        var r = await borrower.PostAsJsonAsync($"/api/l/{link}/confirm", new { code = await Code(borrower, link) });
+
+        Assert.Equal(HttpStatusCode.NoContent, r.StatusCode);
+        var loan = await Only(owner);
+        Assert.Equal("confirmed", loan.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.String, loan.GetProperty("answeredAt").ValueKind);
+        Assert.Equal(HttpStatusCode.Conflict, (await borrower.PostAsync($"/api/l/{link}/otp", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await borrower.PostAsJsonAsync($"/api/l/{link}/dispute", new { reason = "The amount is wrong." })).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_wrong_code_does_not_confirm_and_three_wrong_codes_spend_it()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var (_, link) = await Record(owner);
+        var borrower = api.CreateClient();
+        var code = await Code(borrower, link);
+        var wrong = code == "000000" ? "111111" : "000000";
+
+        var first = await borrower.PostAsJsonAsync($"/api/l/{link}/confirm", new { code = wrong });
+        Assert.Equal(HttpStatusCode.BadRequest, first.StatusCode);
+        Assert.Equal(2, (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("triesLeft").GetInt32());
+        await borrower.PostAsJsonAsync($"/api/l/{link}/confirm", new { code = wrong });
+        await borrower.PostAsJsonAsync($"/api/l/{link}/confirm", new { code = wrong });
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await borrower.PostAsJsonAsync($"/api/l/{link}/confirm", new { code })).StatusCode);
+        Assert.Equal("waiting", (await Only(owner)).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task A_sign_in_code_for_the_same_phone_does_not_confirm_a_loan()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var (_, link) = await Record(owner);
+        var borrower = api.CreateClient();
+        var signInCode = await api.RequestCode(borrower, "9820012345");
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await borrower.PostAsJsonAsync($"/api/l/{link}/confirm", new { code = signInCode })).StatusCode);
+        Assert.Equal("waiting", (await Only(owner)).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task A_dispute_reaches_the_owner_with_the_reason()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var (_, link) = await Record(owner);
+        var borrower = api.CreateClient();
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await borrower.PostAsJsonAsync($"/api/l/{link}/dispute", new { reason = "" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await borrower.PostAsJsonAsync($"/api/l/{link}/dispute", new { reason = "The amount is wrong.", note = "It was 50,000." })).StatusCode);
+
+        var loan = await Only(owner);
+        Assert.Equal("disputed", loan.GetProperty("status").GetString());
+        Assert.Equal("The amount is wrong. It was 50,000.", loan.GetProperty("dispute").GetString());
+        Assert.Equal("disputed", (await borrower.GetFromJsonAsync<JsonElement>($"/api/l/{link}")).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task A_repayment_reminder_can_be_set_and_cleared()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var (id, _) = await Record(owner);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync($"/api/loans/{id}/reminder", new { reminder = "soon" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync($"/api/loans/{id}/reminder", new { reminder = "2027-02-01" })).StatusCode);
+        Assert.Equal("2027-02-01", (await Only(owner)).GetProperty("reminder").GetString());
+        await owner.PutAsJsonAsync($"/api/loans/{id}/reminder", new { reminder = (string?)null });
+        Assert.Equal(JsonValueKind.Null, (await Only(owner)).GetProperty("reminder").ValueKind);
+    }
+
+    [Fact]
+    public async Task One_owner_never_sees_or_changes_another_owners_loan()
+    {
+        using var api = new Api();
+        var (id, _) = await Record(await api.Owner());
+        var other = await api.Owner("9833344556");
+
+        Assert.Empty((await other.GetFromJsonAsync<JsonElement[]>("/api/loans"))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"/api/loans/{id}/reminder", new { reminder = "2027-02-01" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Loans_need_a_session_but_the_link_does_not()
+    {
+        using var api = new Api();
+        var c = api.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/loans")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/api/loans", Loan())).StatusCode);
+    }
+
+    [Fact]
+    public async Task Outside_development_no_confirmation_code_is_pretended()
+    {
+        using var api = new Api();
+        var (_, link) = await Record(await api.Owner());
+        using var live = new Api { Env = "Production", Shared = api };
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await live.CreateClient().PostAsync($"/api/l/{link}/otp", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Recording_and_answers_are_written_to_the_owners_audit_log()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var (_, link) = await Record(owner);
+        var (_, link2) = await Record(owner);
+        var borrower = api.CreateClient();
+        await borrower.PostAsJsonAsync($"/api/l/{link}/confirm", new { code = await Code(borrower, link) });
+        await borrower.PostAsJsonAsync($"/api/l/{link2}/dispute", new { reason = "I never borrowed this." });
+
+        var actions = (await owner.GetFromJsonAsync<JsonElement[]>("/api/me/audit"))!.Select(e => e.GetProperty("action").GetString()).ToArray();
+        Assert.Equal(new[] { "loan-disputed", "loan-confirmed", "loan-recorded", "loan-recorded" }, actions.Take(4));
     }
 }

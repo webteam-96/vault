@@ -89,3 +89,20 @@ export const getFile = async (id: string) => new Uint8Array(await (await send('G
 export const editItem = (id: string, e: { tab: string; body: string; reminder: string | null }) => call<void>('PUT', `/items/${id}`, e)
 export const deleteItem = (id: string) => call<void>('DELETE', `/items/${id}`)
 export const putPasswordCopy = (w: Wrapped) => call<void>('PUT', '/me/keys/password', w)
+
+export type ApiLoan = {
+  id: string; dir: 'lent' | 'borrowed'; person: string; phone: string; amount: number; date: string; note: string | null
+  status: 'waiting' | 'confirmed' | 'disputed'; dispute: string | null; reminder: string | null; createdAt: string; answeredAt: string | null
+}
+export type NewLoan = { dir: string; person: string; phone: string; amount: number; date: string; note: string; yourName: string }
+export const getLoans = () => call<ApiLoan[]>('GET', '/loans')
+export const recordLoan = (l: NewLoan) => call<{ id: string; link: string }>('POST', '/loans', l)
+export const setLoanReminder = (id: string, reminder: string | null) => call<void>('PUT', `/loans/${id}/reminder`, { reminder })
+
+// The other person's side: no session, only the link.
+export type LinkLoan = { ownerName: string; person: string; dir: 'lent' | 'borrowed'; amount: number; date: string; note: string | null; status: ApiLoan['status']; phone: string }
+const l = (link: string) => '/l/' + encodeURIComponent(link)
+export const getLinkLoan = (link: string) => call<LinkLoan>('GET', l(link))
+export const linkCode = (link: string) => call<{ devCode?: string }>('POST', l(link) + '/otp')
+export const linkConfirm = (link: string, code: string) => call<void>('POST', l(link) + '/confirm', { code })
+export const linkDispute = (link: string, reason: string, note: string) => call<void>('POST', l(link) + '/dispute', { reason, note })

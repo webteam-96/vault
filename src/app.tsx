@@ -38,9 +38,9 @@ const ROUTES: Route[] = [
   { n: 28, path: '/alert', title: 'Death reported alert', role: 'Owner', el: () => <F.Alert /> },
   { n: 29, path: '/cancelled', title: 'Claim cancelled', role: 'Owner', el: () => <F.Cancelled /> },
   { n: 21, path: '/b/message', title: 'Loan message with link', role: 'Borrower', el: () => <L.BMessage /> },
-  { n: 22, path: '/b/confirm', title: 'Confirm the loan', role: 'Borrower', el: () => <L.BConfirm /> },
-  { path: '/b/dispute', title: 'Dispute form', role: 'Borrower', el: () => <L.BDispute /> },
-  { n: 23, path: '/b/confirmed', title: 'Loan confirmed', role: 'Borrower', el: () => <L.BConfirmed /> },
+  { n: 22, path: '/b/confirm', title: 'Confirm the loan', role: 'Borrower', el: link => <L.BConfirm link={link} /> },
+  { path: '/b/dispute', title: 'Dispute form', role: 'Borrower', el: link => <L.BDispute link={link} /> },
+  { n: 23, path: '/b/confirmed', title: 'Loan confirmed', role: 'Borrower', el: link => <L.BConfirmed link={link} /> },
   { n: 24, path: '/f/home', title: 'Family home', role: 'Family member', el: () => <F.FHome /> },
   { n: 25, path: '/f/report', title: 'Report a death', role: 'Family member', el: () => <F.FReport /> },
   { n: 26, path: '/f/certificate', title: 'Upload the death certificate', role: 'Family member', el: () => <F.FCert /> },
@@ -82,7 +82,7 @@ export function App({ app }: { app: keyof typeof APPS }) {
   const [h, setH] = useState(read)
   const [open, setOpen] = useState(false)
   const [boot, setBoot] = useState(true)
-  const { s, signedIn, refresh } = useStore()
+  const { signedIn, refresh } = useStore()
   useEffect(() => { restoreSession().then(ok => (ok ? refresh() : undefined)).catch(() => {}).finally(() => setBoot(false)) }, [])
   useEffect(() => {
     const f = () => { setH(read()); setOpen(false) }
@@ -101,10 +101,7 @@ export function App({ app }: { app: keyof typeof APPS }) {
         {boot ? <Screen title="Vault"><p className="empty">Opening your vault…</p></Screen>
           : r.role === 'Owner' && !OPEN.includes(r.path) && !signedIn
             ? <Screen title="Sign in first" foot={<a className="btn" href="#/signup">Sign in or sign up</a>}><p>Your vault opens only for you. Sign in with your mobile number to see {r.title.toLowerCase()}.</p></Screen>
-            // These screens show the latest loan; a new owner has none yet.
-            : s.loans.length === 0 && (r.path === '/loan-sent' || r.path.startsWith('/b/'))
-              ? <Screen title="No loan yet" foot={<a className="btn" href="#/loan-new">Record a loan</a>}><p>This screen shows the latest loan. Record one first.</p></Screen>
-              : r.el(param)}
+            : r.el(param)}
       </motion.div>
     </AnimatePresence>
   )
@@ -116,7 +113,7 @@ export function App({ app }: { app: keyof typeof APPS }) {
           <div className="brand"><Seal size={28} /><b>Vault</b><span>{A.name}</span>
             <button className="close" onClick={() => setOpen(false)} aria-label="Close screen list"><Icon n="x" /></button>
           </div>
-          <p className="navnote">The owner's vault and family list are real and saved. Loans, claims, the reviewer and the partner screens still run on demo data.</p>
+          <p className="navnote">The owner's vault, family list and loans are real and saved. Claims, the reviewer and the partner screens still run on demo data.</p>
           {A.roles.map(role => (
             <section key={role}>
               <h2>{role}</h2>
@@ -133,7 +130,7 @@ export function App({ app }: { app: keyof typeof APPS }) {
         <div className="floor">
           {web ? <div className="desk">{view}</div> : (
             <div className="phone">
-              {r.role === 'Borrower' && r.path !== '/b/message' && <div className="urlbar"><Icon n="lock" size={14} />vault.example/l/7Kq2</div>}
+              {r.role === 'Borrower' && r.path !== '/b/message' && <div className="urlbar"><Icon n="lock" size={14} />{location.host}</div>}
               <div className="views">{view}</div>
             </div>
           )}

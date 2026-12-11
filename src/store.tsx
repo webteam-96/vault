@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { signOut } from './api'
+import { getLoans, signOut, type ApiLoan } from './api'
 import { loadVault } from './vault'
 
 // Signed out, this holds demo data for the prototype screens. Signed in, items and family members are the
@@ -30,9 +30,11 @@ export type State = {
   items: Item[]; members: Member[]; loans: Loan[]
   release: { days: number; trusted: string[] }
   claim: Claim; draft: Draft; newId?: string; lastLoan: string
+  /** The confirmation link of the loan just recorded. The server shows it once. */
+  lastLink?: string
 }
 
-export const TODAY = '2026-12-10'
+export const TODAY = new Date().toLocaleDateString('en-CA') // today, as yyyy-mm-dd in local time
 export const OWNER = 'Mahesh Joshi'
 export const FAMILY_ME = 'm1' // the family-member screens are seen as Sunita
 
@@ -74,6 +76,13 @@ const seed = (): State => ({
   lastLoan: 'l0',
 })
 
+const day = (utc: string) => new Date(utc.endsWith('Z') ? utc : utc + 'Z').toLocaleDateString('en-CA')
+const toLoan = (l: ApiLoan): Loan => ({
+  id: l.id, dir: l.dir, person: l.person, phone: l.phone, amount: l.amount, date: l.date, note: l.note ?? '', status: l.status,
+  dispute: l.dispute ?? undefined, reminder: l.reminder ?? undefined,
+  history: [['Recorded', day(l.createdAt)], ...(l.answeredAt ? [[`${l.status === 'confirmed' ? 'Confirmed' : 'Disputed'} by ${l.person}`, day(l.answeredAt)] as [string, string]] : [])],
+})
+
 type Patch = Partial<State> | ((s: State) => Partial<State>)
 type Store = {
   s: State; up: (p: Patch) => void; reset: () => void
@@ -99,11 +108,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const real = useRef(false)
   const up = (p: Patch) => setS(s => ({ ...s, ...(typeof p === 'function' ? p(s) : p) }))
   const refresh = async (newId?: string) => {
-    const vault = await loadVault()
+    const [vault, rawLoans] = await Promise.all([loadVault(), getLoans()])
+    const loans = rawLoans.map(toLoan)
     const first = !real.current
     real.current = true
     // On sign-in the demo loans and claims go away: a real owner starts with none.
-    setS(st => ({ ...(first ? { ...seed(), loans: [], release: { days: 14, trusted: [] } } : st), ...vault, newId, draft: {} }))
+    setS(st => ({ ...(first ? { ...seed(), release: { days: 14, trusted: [] } } : st), ...vault, loans, newId, draft: {} }))
     setSignedIn(true)
   }
   const leave = async () => {

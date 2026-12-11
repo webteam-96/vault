@@ -37,3 +37,8 @@
   server. Sealed items, the recovery key and open sessions are untouched. The server cannot verify the new copy.
 - 2026-12-11: Search runs on the device over loaded items: names and types of everything, and the contents of smart
   items only. The server never searches sealed items because it cannot read them.
+- 2026-12-11: A loan's confirmation link is a random token kept only as a hash, like a session. With no SMS provider
+  the owner gets the link once and sends it themselves. Confirming needs a code sent to the other person's phone;
+  disputing does not, because a dispute never counts as money owed.
+- 2026-12-11: One-time codes carry a purpose in their key, so a sign-in code cannot confirm a loan.
+- 2026-12-11: The Aadhaar eSign button was removed rather than faked; the screen says it is not available yet.

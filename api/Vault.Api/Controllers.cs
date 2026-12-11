@@ -10,8 +10,7 @@ namespace Vault.Api;
 [ApiController, Route("api/auth")]
 public class AuthController(VaultDb db, IHostEnvironment env) : ControllerBase
 {
-    private const int CodesPerHour = 5, TriesPerCode = 3;
-    private static readonly TimeSpan CodeLife = TimeSpan.FromMinutes(5), SessionLife = TimeSpan.FromDays(30);
+    private static readonly TimeSpan SessionLife = TimeSpan.FromDays(30);
 
     public record OtpRequest(string? Phone);
     public record VerifyRequest(string? Phone, string? Code);
@@ -22,42 +21,26 @@ public class AuthController(VaultDb db, IHostEnvironment env) : ControllerBase
         if (!Phones.IsIndianMobile(req.Phone))
             return Problem("Enter a 10-digit Indian mobile number.", statusCode: 400);
 
-        var now = db.Now;
-        var hourAgo = now.AddHours(-1);
-        if (await db.OtpCodes.CountAsync(c => c.Phone == req.Phone && c.CreatedAt > hourAgo) >= CodesPerHour)
-            return Problem("Too many codes requested. Try again in an hour.", statusCode: 429);
-
         // ponytail: no SMS provider is chosen yet (PRD open question). Outside development we refuse rather than
         // pretend a message was sent. Send the code here once a provider exists, and stop returning devCode.
         if (!env.IsDevelopment())
             return Problem("Sign-up is not available yet.", statusCode: 503);
 
-        // Only the newest code for a phone is ever valid.
-        await db.OtpCodes.Where(c => c.Phone == req.Phone).ExecuteUpdateAsync(s => s.SetProperty(c => c.TriesLeft, 0));
-        var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
-        db.OtpCodes.Add(new OtpCode { Phone = req.Phone!, CodeHash = Hashing.Hash($"{req.Phone}:{code}"), CreatedAt = now, ExpiresAt = now + CodeLife, TriesLeft = TriesPerCode });
-        await db.SaveChangesAsync();
-        return Ok(new { devCode = code });
+        return await Otps.Issue(db, req.Phone!) is { } code
+            ? Ok(new { devCode = code })
+            : Problem("Too many codes requested. Try again in an hour.", statusCode: 429);
     }
 
     [HttpPost("verify")]
     public async Task<IActionResult> Verify(VerifyRequest req)
     {
         var now = db.Now;
-        var otp = await db.OtpCodes.Where(c => c.Phone == req.Phone && c.ExpiresAt > now && c.TriesLeft > 0).OrderByDescending(c => c.Id).FirstOrDefaultAsync();
-        if (otp is null) return BadRequest(new { error = "This code has expired. Ask for a new one.", triesLeft = 0 });
+        var (ok, problem) = await Otps.Check(db, req.Phone ?? "", req.Code);
+        if (!ok) return BadRequest(problem);
 
-        if (!Hashing.Same(otp.CodeHash, Hashing.Hash($"{req.Phone}:{req.Code}")))
-        {
-            otp.TriesLeft--;
-            await db.SaveChangesAsync();
-            return BadRequest(new { error = "That code is not right.", triesLeft = otp.TriesLeft });
-        }
-        otp.TriesLeft = 0; // a code works once
-
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Phone == otp.Phone);
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Phone == req.Phone);
         var isNew = user is null;
-        if (user is null) db.Users.Add(user = new User { Id = Guid.NewGuid(), Phone = otp.Phone, CreatedAt = now });
+        if (user is null) db.Users.Add(user = new User { Id = Guid.NewGuid(), Phone = req.Phone!, CreatedAt = now });
 
         var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         db.Sessions.Add(new Session { TokenHash = Hashing.Hash(token), UserId = user.Id, ExpiresAt = now + SessionLife });

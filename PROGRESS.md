@@ -21,11 +21,16 @@
   (current password or recovery key). 15/15 web tests, 50/50 API tests. Verified in Chrome at 390x700 and 1440x900.
 - [x] Two separate links: mobile app (/) and web application (/web.html). README with run steps.
 
+- [x] Phase 4, loans: record a loan, one-time link for the other person, confirm by code, dispute with a reason,
+  repayment reminder. 70/70 API tests. Verified in Chrome at 390x700 and 1440x900. New tables are now added to an
+  existing database file at start-up (no reset needed).
+
 ## Not done
 - Phase 3 still open: release settings saved to the account, a family member's own view of items shared
   "now", delete account.
-- Phases 4 to 6: loans API and borrower page, death claim and reviewer, release, partner. Those screens still run on
-  demo data (loans start empty for a signed-in owner and are not saved).
+- Phase 4 still open: Aadhaar eSign (needs a provider), sending the link by SMS (needs a provider; the owner
+  copies the link for now, and it is shown only once), editing or deleting a loan, marking a loan repaid.
+- Phases 5 and 6: death claim and reviewer, release, partner. Those screens still run on demo data.
 - The server keeps a member's wrapped key but no endpoint hands it out yet; that is the phase 5 release step.
 - React Native mobile app: not started (decision: web first).
 - No SMS provider: the code is shown on screen in development; invites send no message.

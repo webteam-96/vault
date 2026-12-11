@@ -16,7 +16,7 @@ builder.Services.AddAuthorization();
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
-    scope.ServiceProvider.GetRequiredService<VaultDb>().Database.EnsureCreated();
+    scope.ServiceProvider.GetRequiredService<VaultDb>().EnsureSchema();
 
 app.UseExceptionHandler();
 app.UseAuthentication();
