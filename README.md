@@ -41,9 +41,19 @@ The list on the left (or "All screens" on a phone) jumps to any of the 33 screen
 ## What is real and what is a demo
 
 - Real and saved: sign-up, password and recovery key, vault items, family members, who sees each item, loans and
-  the other person's confirm/dispute page.
-- Demo only (nothing saved): death claim, reviewer, release, partner dashboard.
-  "Prototype controls" in the left list move the demo claim forward.
+  the other person's confirm/dispute page, release settings, reporting a death, the reviewer's check and release.
+- Demo only (nothing saved): partner dashboard.
+
+## Trying the release journey
+
+1. Sign up two family members first (two other mobile numbers), then the owner. The owner invites both, shares an
+   item "After my death", and picks both as trusted people under Family > Release settings.
+2. Sign in as a family member, open "Shared with you" and report the death with any photo as the certificate.
+3. The owner now sees a red alert on Home and can cancel. To continue instead, open the web application and sign in
+   as a reviewer with 9000000001 (the staff numbers are in `api/Vault.Api/appsettings.Development.json`).
+4. Press "Development only: skip the wait", verify the certificate and approve. Sign out, sign in as 9000000002.
+   The second approval stays blocked until the other trusted family member agrees in the mobile app.
+5. After the second approval, skip the waiting period. The family member can now open the released item.
 
 ## Folders
 

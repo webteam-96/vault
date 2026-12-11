@@ -41,13 +41,13 @@ const ROUTES: Route[] = [
   { n: 22, path: '/b/confirm', title: 'Confirm the loan', role: 'Borrower', el: link => <L.BConfirm link={link} /> },
   { path: '/b/dispute', title: 'Dispute form', role: 'Borrower', el: link => <L.BDispute link={link} /> },
   { n: 23, path: '/b/confirmed', title: 'Loan confirmed', role: 'Borrower', el: link => <L.BConfirmed link={link} /> },
-  { n: 24, path: '/f/home', title: 'Family home', role: 'Family member', el: () => <F.FHome /> },
-  { n: 25, path: '/f/report', title: 'Report a death', role: 'Family member', el: () => <F.FReport /> },
+  { n: 24, path: '/f/home', title: 'Shared with you', role: 'Family member', el: () => <F.FHome /> },
+  { n: 25, path: '/f/report', title: 'Report a death', role: 'Family member', el: id => <F.FReport id={id} /> },
   { n: 26, path: '/f/certificate', title: 'Upload the death certificate', role: 'Family member', el: () => <F.FCert /> },
-  { n: 27, path: '/f/claim', title: 'Claim received', role: 'Family member', el: () => <F.FClaim /> },
-  { n: 31, path: '/f/waiting', title: 'Waiting period', role: 'Family member', el: () => <F.FWaiting /> },
-  { n: 32, path: '/f/released', title: 'Items released', role: 'Family member', el: () => <F.FReleased /> },
-  { path: '/f/item', title: 'Released item', role: 'Family member', el: id => <O.ItemDetail id={id} readOnly /> },
+  { n: 27, path: '/f/claim', title: 'Claim received', role: 'Family member', el: id => <F.FClaim id={id} /> },
+  { n: 31, path: '/f/waiting', title: 'Waiting period', role: 'Family member', el: id => <F.FWaiting id={id} /> },
+  { n: 32, path: '/f/released', title: 'Items released', role: 'Family member', el: id => <F.FReleased id={id} /> },
+  { path: '/f/item', title: 'Shared item', role: 'Family member', el: id => <O.ItemDetail id={id} readOnly /> },
   { n: 30, path: '/review', title: 'Claim review', role: 'Vault reviewer', el: () => <W.Review /> },
   { n: 33, path: '/partner', title: 'Partner dashboard', role: 'Partner', el: () => <W.Partner /> },
 ]
@@ -59,23 +59,6 @@ const APPS = {
 
 const OPEN = ['/welcome', '/signup', '/secure', '/unlock'] // owner screens that work before sign-in
 
-function Controls() {
-  const { s, up, reset } = useStore()
-  const c = s.claim
-  const set = (p: Partial<typeof c>) => up({ claim: { ...c, ...p } })
-  return (
-    <div className="controls">
-      <h2>Prototype controls</h2>
-      <p>Claim: {c.stage}{c.paused ? ', paused' : ''}</p>
-      <button disabled={c.stage !== 'none' && c.stage !== 'raised'} onClick={() => set({ stage: 'review' })}>Owner does not respond</button>
-      <button disabled={c.stage !== 'review' || c.agreed >= 2} onClick={() => set({ agreed: c.agreed + 1 })}>A trusted person agrees ({c.agreed} of 2)</button>
-      <button disabled={c.stage !== 'waiting' || c.paused} onClick={() => set({ stage: 'released' })}>Jump to the release date</button>
-      <button onClick={() => set({ paused: !c.paused })}>{c.paused ? 'Lift the pause' : 'Pause release (family dispute)'}</button>
-      <button onClick={reset}>Reset demo data</button>
-    </div>
-  )
-}
-
 export function App({ app }: { app: keyof typeof APPS }) {
   const A = APPS[app]
   const read = () => location.hash.slice(1) || A.home
@@ -83,7 +66,8 @@ export function App({ app }: { app: keyof typeof APPS }) {
   const [open, setOpen] = useState(false)
   const [boot, setBoot] = useState(true)
   const { signedIn, refresh } = useStore()
-  useEffect(() => { restoreSession().then(ok => (ok ? refresh() : undefined)).catch(() => {}).finally(() => setBoot(false)) }, [])
+  // Only the mobile app restores a saved session. The web application is for staff, who sign in each time.
+  useEffect(() => { (app === 'mobile' ? restoreSession().then(ok => (ok ? refresh() : undefined)).catch(() => {}) : Promise.resolve()).finally(() => setBoot(false)) }, [])
   useEffect(() => {
     const f = () => { setH(read()); setOpen(false) }
     addEventListener('hashchange', f)
@@ -99,8 +83,8 @@ export function App({ app }: { app: keyof typeof APPS }) {
     <AnimatePresence mode="wait" initial={false}>
       <motion.div key={h} className="view" initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.22, ease: 'easeOut' }}>
         {boot ? <Screen title="Vault"><p className="empty">Opening your vault…</p></Screen>
-          : r.role === 'Owner' && !OPEN.includes(r.path) && !signedIn
-            ? <Screen title="Sign in first" foot={<a className="btn" href="#/signup">Sign in or sign up</a>}><p>Your vault opens only for you. Sign in with your mobile number to see {r.title.toLowerCase()}.</p></Screen>
+          : (r.role === 'Owner' || r.role === 'Family member') && !OPEN.includes(r.path) && !signedIn
+            ? <Screen title="Sign in first" foot={<a className="btn" href="#/signup">Sign in or sign up</a>}><p>Sign in with your mobile number to see {r.title.toLowerCase()}.</p></Screen>
             : r.el(param)}
       </motion.div>
     </AnimatePresence>
@@ -113,7 +97,7 @@ export function App({ app }: { app: keyof typeof APPS }) {
           <div className="brand"><Seal size={28} /><b>Vault</b><span>{A.name}</span>
             <button className="close" onClick={() => setOpen(false)} aria-label="Close screen list"><Icon n="x" /></button>
           </div>
-          <p className="navnote">The owner's vault, family list and loans are real and saved. Claims, the reviewer and the partner screens still run on demo data.</p>
+          <p className="navnote">Everything is real and saved, except the partner dashboard, which is still a demo.</p>
           {A.roles.map(role => (
             <section key={role}>
               <h2>{role}</h2>
@@ -124,7 +108,6 @@ export function App({ app }: { app: keyof typeof APPS }) {
               </ol>
             </section>
           ))}
-          <Controls />
           <a className="navnote other" href={A.other}>{A.otherName}</a>
         </nav>
         <div className="floor">

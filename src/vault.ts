@@ -1,7 +1,7 @@
 // The owner's real vault: loads it from the API, opens sealed items on this device, and saves new ones.
 import * as api from './api'
-import { fromBase64, newItemKey, open, seal, shareItemKey, toBase64, unwrapItemKey, wrapItemKey } from './crypto'
-import type { Draft, Item, Member, Who } from './store'
+import { fromBase64, newItemKey, open, openSharedKey, seal, shareItemKey, toBase64, unwrapItemKey, wrapItemKey } from './crypto'
+import type { Draft, FamilyView, Item, Member, Who } from './store'
 
 const utf8 = (s: string) => new TextEncoder().encode(s)
 type Body = { title: string; type: string; fields: [string, string][]; raw?: Item['raw'] }
@@ -66,8 +66,8 @@ export async function changeAccess(item: Item, who: Who, ids: string[], members:
 
 /** The item's photo or file, opened on this device if it is sealed. The caller revokes the URL. */
 export async function fileUrl(item: Item): Promise<string> {
-  let bytes: Uint8Array = await api.getFile(item.id)
-  if (item.sealed) bytes = await open(await unwrapItemKey(need().vaultKey, item.wrappedKey!), bytes)
+  let bytes: Uint8Array = item.shared ? await api.getFamilyFile(item.id) : await api.getFile(item.id)
+  if (item.sealed) bytes = await open(item.shared ? await openSharedKey(need().privateKey, item.shareKey!) : await unwrapItemKey(need().vaultKey, item.wrappedKey!), bytes)
   return URL.createObjectURL(new Blob([bytes as BlobPart], { type: item.fileType || 'application/octet-stream' }))
 }
 
@@ -80,3 +80,23 @@ export async function updateItem(item: Item, d: Draft) {
 // Sealed items are opened on this device, so their names can be searched here; what is inside them is left out.
 export const matches = (i: Item, q: string) =>
   [i.title, i.type, ...(i.sealed ? [] : i.fields.map(f => f[1]))].join(' ').toLowerCase().includes(q.trim().toLowerCase())
+
+/** What other owners have shared with this person, opened on this device with this person's own key. */
+export async function loadFamily(): Promise<FamilyView[]> {
+  const { privateKey } = need()
+  return Promise.all((await api.getFamily()).map(async f => ({
+    ...f, claim: f.claim ?? undefined,
+    items: await Promise.all(f.items.map(async (r): Promise<Item> => {
+      const base = { id: r.id, kind: r.kind, tab: r.tab, sealed: r.sealed, who: r.who, members: [], hasFile: r.hasFile, fileName: r.fileName ?? undefined, fileType: r.fileType ?? undefined, shared: true, shareKey: r.wrappedKey ?? undefined }
+      // No key copy: this person joined after the item was sealed and the owner has not opened their vault since.
+      if (r.sealed && !r.wrappedKey) return { ...base, hasFile: false, title: 'A sealed item', type: 'Your key for this item is not ready. Contact Vault support.', fields: [] }
+      try {
+        const key = r.sealed ? await openSharedKey(privateKey, r.wrappedKey!) : undefined
+        const body = JSON.parse(key ? new TextDecoder().decode(await open(key, fromBase64(r.body))) : r.body) as Body
+        return { ...base, title: body.title, type: body.type, fields: body.fields ?? [] }
+      } catch {
+        return { ...base, hasFile: false, title: 'This item could not be opened', type: 'Unreadable', fields: [] }
+      }
+    })),
+  })))
+}

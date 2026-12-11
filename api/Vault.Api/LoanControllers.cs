@@ -44,6 +44,7 @@ public class LoansController(VaultDb db) : OwnerController(db)
             Date = req.Date!, Note = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim(), LinkHash = Hashing.Hash(link), CreatedAt = Db.Now,
         };
         Db.Loans.Add(loan);
+        await Staff.SetName(Db, UserId, yourName);
         Db.Audit(UserId, "loan-recorded");
         await Db.SaveChangesAsync();
         // ponytail: no SMS provider, so the owner gets the link back to send themselves. It cannot be fetched again.

@@ -29,9 +29,10 @@ export async function restoreSession(): Promise<boolean> {
   return true
 }
 async function forget() {
+  const had = !!keys // the web application signs staff in without keys and must not clear the mobile app's saved session
   token = ''
   keys = undefined
-  await kv('readwrite', s => s.delete('session')).catch(() => {})
+  if (had) await kv('readwrite', s => s.delete('session')).catch(() => {})
 }
 export async function signOut() {
   await call('DELETE', '/auth/session').catch(() => {}) // even if the server cannot be reached, this device forgets
@@ -81,7 +82,7 @@ export type ApiItem = {
 export type NewItem = Omit<ApiItem, 'id' | 'hasFile' | 'members'> & { members: ApiAccess[]; file: string | null }
 
 export const getMembers = () => call<ApiMember[]>('GET', '/members')
-export const inviteMember = (m: { name: string; relation: string; phone: string }) => call<{ id: string }>('POST', '/members', m)
+export const inviteMember = (m: { name: string; relation: string; phone: string; yourName?: string }) => call<{ id: string }>('POST', '/members', m)
 export const getItems = () => call<ApiItem[]>('GET', '/items')
 export const addItem = (item: NewItem) => call<{ id: string }>('POST', '/items', item)
 export const setAccess = (id: string, who: string, members: ApiAccess[]) => call<void>('PUT', `/items/${id}/access`, { who, members })
@@ -106,3 +107,33 @@ export const getLinkLoan = (link: string) => call<LinkLoan>('GET', l(link))
 export const linkCode = (link: string) => call<{ devCode?: string }>('POST', l(link) + '/otp')
 export const linkConfirm = (link: string, code: string) => call<void>('POST', l(link) + '/confirm', { code })
 export const linkDispute = (link: string, reason: string, note: string) => call<void>('POST', l(link) + '/dispute', { reason, note })
+
+// Phase 5: release settings, claims, family view, review
+export type Stage = 'raised' | 'review' | 'waiting' | 'released' | 'cancelled'
+export const getMe = () => call<{ phone: string; hasKeys: boolean; name: string | null; isReviewer: boolean }>('GET', '/me')
+export const getRelease = () => call<{ days: number; trusted: string[] }>('GET', '/release')
+export const putRelease = (days: number, trusted: string[]) => call<void>('PUT', '/release', { days, trusted })
+export type OwnerAlert = { id: string; stage: Stage; claimantName: string; relation: string; raisedAt: string; reviewAt: string; releaseAt: string | null; days: number }
+export const getMyClaim = () => call<OwnerAlert | undefined>('GET', '/me/claim')
+export const cancelMyClaim = () => call<void>('POST', '/me/claim/cancel')
+
+export type ApiFamilyClaim = { id: string; stage: Stage; mine: boolean; agreed: boolean; agreedCount: number; claimantName: string; raisedAt: string; reviewAt: string; releaseAt: string | null; paused: boolean; needsMore: boolean }
+export type ApiFamilyItem = Pick<ApiItem, 'id' | 'tab' | 'kind' | 'sealed' | 'who' | 'body' | 'wrappedKey' | 'fileName' | 'fileType' | 'hasFile'>
+export type ApiFamily = { memberId: string; relation: string; ownerName: string; trusted: boolean; days: number; claim: ApiFamilyClaim | null; items: ApiFamilyItem[] }
+export const getFamily = () => call<ApiFamily[]>('GET', '/family')
+export const getFamilyFile = async (id: string) => new Uint8Array(await (await send('GET', `/family/items/${id}/file`)).arrayBuffer())
+export const raiseClaim = (memberId: string, c: { dateOfDeath: string; certName: string; certType: string; cert: string }) => call<{ id: string }>('POST', `/family/${memberId}/claim`, c)
+export const agreeClaim = (id: string) => call<void>('POST', `/family/claims/${id}/agree`)
+
+export type ReviewClaim = {
+  id: string; stage: Stage; ownerName: string; claimantName: string; relation: string; dateOfDeath: string; raisedAt: string; reviewAt: string
+  certName: string; certType: string; certVerified: boolean; needsMore: boolean; approvals: { reviewer: string; at: string }[]; approvedByMe: boolean
+  agreedCount: number; trustedCount: number; days: number; releaseAt: string | null; paused: boolean
+}
+const rc = (id: string) => `/review/claims/${id}`
+export const getReviewClaims = () => call<ReviewClaim[]>('GET', '/review/claims')
+export const getCertificate = async (id: string) => new Uint8Array(await (await send('GET', rc(id) + '/certificate')).arrayBuffer())
+export const verifyCertificate = (id: string, ok: boolean) => call<void>('POST', rc(id) + '/verify', { ok })
+export const approveClaim = (id: string) => call<void>('POST', rc(id) + '/approve')
+export const pauseClaim = (id: string, paused: boolean) => call<void>('POST', rc(id) + '/pause', { paused })
+export const skipWait = (id: string) => call<void>('POST', rc(id) + '/skip-wait')

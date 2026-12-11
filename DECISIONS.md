@@ -42,3 +42,12 @@
   disputing does not, because a dispute never counts as money owed.
 - 2026-12-11: One-time codes carry a purpose in their key, so a sign-in code cannot confirm a loan.
 - 2026-12-11: The Aadhaar eSign button was removed rather than faked; the screen says it is not available yet.
+- 2026-12-11: Reviewers are ordinary sign-ins whose mobile number is in the server setting `Reviewers`. No separate
+  staff accounts until there are more than a handful of reviewers.
+- 2026-12-11: A claim goes: raised (owner has 3 days to cancel) -> review -> waiting period -> released. The stage is
+  worked out from dates when asked, so no background job is needed. The owner can cancel until release.
+- 2026-12-11: Release needs a verified certificate, two approvals from two different reviewers, and two of the
+  owner's trusted people agreeing (the claimant counts if trusted). With no trusted people set, nothing is released.
+- 2026-12-11: The server hands a family member their copy of an "after death" item key only once the claim is
+  released. Reviewers see the claim and the certificate, never vault items.
+- 2026-12-11: Reviewers see a new claim at once but cannot act on it during the owner's 3 days.

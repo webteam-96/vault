@@ -114,6 +114,13 @@ button { cursor: pointer; }
 .search { width: 100%; min-height: 48px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--steel-300); font: inherit; flex-shrink: 0; }
 .btn.danger { background: var(--bad); color: #fff; }
 .linkbox { width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--steel-300); font: inherit; font-size: 15px; text-overflow: ellipsis; }
+.staff { max-width: 420px; display: flex; flex-direction: column; gap: 16px; }
+.claim { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
+.claim + .claim { border-top: 1px solid var(--steel-300); padding-top: 24px; }
+.cert img { max-width: 100%; max-height: 420px; object-fit: contain; }
+.btn.small { min-height: 36px; padding: 0 12px; font-size: 14.5px; width: auto; display: inline-flex; margin-left: 10px; }
+.agree > span { display: flex; flex-direction: column; gap: 10px; }
+.body > section.stack { flex-shrink: 0; }
 .textlink.quiet { margin-top: auto; color: var(--muted); }
 .shutter { align-self: center; width: 72px; height: 72px; border-radius: 50%; border: 4px solid #0b1512; background: #fff; box-shadow: 0 0 0 3px #fff; transition: scale .12s; }
 .shutter:active { scale: .92; }

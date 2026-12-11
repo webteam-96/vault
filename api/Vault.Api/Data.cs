@@ -84,6 +84,63 @@ public class Loan
     public DateTime? AnsweredAt { get; set; }
 }
 
+/// <summary>A user's display name. Its own table because the name is optional and came after sign-up.</summary>
+public class Profile
+{
+    [System.ComponentModel.DataAnnotations.Key] public Guid UserId { get; set; }
+    public required string Name { get; set; }
+}
+
+public class ReleaseSetting
+{
+    [System.ComponentModel.DataAnnotations.Key] public Guid OwnerId { get; set; }
+    public int Days { get; set; } = 14;
+    /// <summary>Member ids, comma separated. Two of these people must agree before anything is released.</summary>
+    public string Trusted { get; set; } = "";
+    public Guid[] TrustedIds => Trusted.Length == 0 ? [] : Trusted.Split(',').Select(Guid.Parse).ToArray();
+}
+
+public class DeathClaim
+{
+    public Guid Id { get; set; }
+    public Guid OwnerId { get; set; }
+    public Guid MemberId { get; set; } // who reported it
+    public required string DateOfDeath { get; set; }
+    public required string CertName { get; set; }
+    public required string CertType { get; set; }
+    public required byte[] Cert { get; set; }
+    public DateTime RaisedAt { get; set; }
+    /// <summary>Until this moment the owner alone can act (cancel). After it, reviewers can.</summary>
+    public DateTime ReviewAt { get; set; }
+    /// <summary>open, or cancelled by the owner. Everything else is worked out from the dates.</summary>
+    public string Status { get; set; } = "open";
+    public bool CertVerified { get; set; }
+    public bool NeedsMore { get; set; }
+    public DateTime? ReleaseAt { get; set; }
+    public bool Paused { get; set; }
+
+    public string Stage(DateTime now) =>
+        Status != "open" ? Status
+        : ReleaseAt is { } r ? (!Paused && now >= r ? "released" : "waiting")
+        : now >= ReviewAt ? "review" : "raised";
+}
+
+public class ClaimApproval
+{
+    public long Id { get; set; }
+    public Guid ClaimId { get; set; }
+    public required string ReviewerPhone { get; set; }
+    public DateTime At { get; set; }
+}
+
+public class ClaimAgreement
+{
+    public long Id { get; set; }
+    public Guid ClaimId { get; set; }
+    public Guid MemberId { get; set; }
+    public DateTime At { get; set; }
+}
+
 public class Session
 {
     public long Id { get; set; }
@@ -110,6 +167,11 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
     public DbSet<Item> Items => Set<Item>();
     public DbSet<ItemAccess> ItemAccess => Set<ItemAccess>();
     public DbSet<Loan> Loans => Set<Loan>();
+    public DbSet<Profile> Profiles => Set<Profile>();
+    public DbSet<ReleaseSetting> ReleaseSettings => Set<ReleaseSetting>();
+    public DbSet<DeathClaim> Claims => Set<DeathClaim>();
+    public DbSet<ClaimApproval> ClaimApprovals => Set<ClaimApproval>();
+    public DbSet<ClaimAgreement> ClaimAgreements => Set<ClaimAgreement>();
 
     public DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -132,6 +194,9 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
         b.Entity<User>().HasIndex(u => u.Phone).IsUnique();
         b.Entity<Loan>().HasIndex(l => l.LinkHash).IsUnique();
         b.Entity<Loan>().HasIndex(l => l.OwnerId);
+        b.Entity<DeathClaim>().HasIndex(c => c.OwnerId);
+        b.Entity<ClaimApproval>().HasIndex(a => new { a.ClaimId, a.ReviewerPhone }).IsUnique();
+        b.Entity<ClaimAgreement>().HasIndex(a => new { a.ClaimId, a.MemberId }).IsUnique();
         b.Entity<Session>().HasIndex(s => s.TokenHash).IsUnique();
         b.Entity<OtpCode>().HasIndex(c => c.Phone);
         b.Entity<AuditEntry>().HasIndex(a => a.UserId);
@@ -162,6 +227,8 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
 
 public static partial class Phones
 {
+    public static string Mask(string phone) => phone[..2] + "••••••" + phone[^2..];
+
     [System.Text.RegularExpressions.GeneratedRegex(@"^[6-9]\d{9}$")]
     private static partial System.Text.RegularExpressions.Regex IndianMobile();
 

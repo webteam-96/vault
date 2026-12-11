@@ -29,6 +29,8 @@ public sealed class Api : WebApplicationFactory<Program>
     {
         b.UseEnvironment(Env);
         b.UseSetting("ConnectionStrings:Vault", _cs);
+        b.UseSetting("Reviewers:0", "9000000001");
+        b.UseSetting("Reviewers:1", "9000000002");
         b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(Clock));
     }
 
@@ -848,5 +850,311 @@ public class LoanTests
 
         var actions = (await owner.GetFromJsonAsync<JsonElement[]>("/api/me/audit"))!.Select(e => e.GetProperty("action").GetString()).ToArray();
         Assert.Equal(new[] { "loan-disputed", "loan-confirmed", "loan-recorded", "loan-recorded" }, actions.Take(4));
+    }
+}
+
+public class ClaimTests
+{
+    private sealed record World(Api Api, HttpClient Owner, HttpClient Sunita, HttpClient Rahul, string SunitaId, string RahulId, string AfterItem, string NowItem) : IDisposable
+    {
+        public void Dispose() => Api.Dispose();
+        public Task<HttpClient> Reviewer(int n = 1) => Api.Owner("900000000" + n);
+        public void Days(double d) => Api.Clock.Advance(TimeSpan.FromDays(d));
+    }
+
+    private static async Task<string> Id(HttpResponseMessage r)
+    {
+        Assert.Equal(HttpStatusCode.Created, r.StatusCode);
+        return (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+    }
+
+    private static async Task<World> Setup(bool trusted = true)
+    {
+        var api = new Api();
+        var owner = await api.Owner();
+        await owner.PutAsJsonAsync("/api/me/name", new { name = "Mahesh Joshi" });
+        var sunitaId = await Id(await owner.PostAsJsonAsync("/api/members", new { name = "Sunita Joshi", relation = "Wife", phone = "9822044556" }));
+        var rahulId = await Id(await owner.PostAsJsonAsync("/api/members", new { name = "Rahul Joshi", relation = "Son", phone = "9822055667" }));
+        if (trusted) Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync("/api/release", new { days = 14, trusted = new[] { sunitaId, rahulId } })).StatusCode);
+        var after = await Id(await owner.PostAsJsonAsync("/api/items", new
+        {
+            tab = "family", kind = "file", @sealed = true, who = "after", members = new[] { new { id = sunitaId, wrappedKey = "share-for-sunita" } },
+            body = "c2VhbGVkLWRlZWQ=", wrappedKey = "b3duZXI=", fileName = "deed.pdf", fileType = "application/pdf", file = "AQIDBAU=",
+        }));
+        var now = await Id(await owner.PostAsJsonAsync("/api/items", new
+        {
+            tab = "family", kind = "note", @sealed = false, who = "now", members = new[] { new { id = sunitaId } }, body = "{\"title\":\"Doctor numbers\"}",
+        }));
+        return new World(api, owner, await api.Owner("9822044556"), await api.Owner("9822055667"), sunitaId, rahulId, after, now);
+    }
+
+    private static Task<HttpResponseMessage> Raise(World w, HttpClient? who = null, string? member = null, string date = "2026-12-08", string? cert = "AQID") =>
+        (who ?? w.Sunita).PostAsJsonAsync($"/api/family/{member ?? w.SunitaId}/claim", new { dateOfDeath = date, certName = "certificate.jpg", certType = "image/jpeg", cert });
+
+    private static async Task<JsonElement> Family(HttpClient c) => (await c.GetFromJsonAsync<JsonElement[]>("/api/family"))!.Single();
+    private static async Task<string> Stage(World w) => (await Family(w.Sunita)).GetProperty("claim").GetProperty("stage").GetString()!;
+    private static string[] Titles(JsonElement family) => family.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()!).ToArray();
+
+    /// <summary>Raise, wait out the owner's 3 days, verify, both reviewers approve, Rahul agrees. Ends in the waiting period.</summary>
+    private static async Task<string> Approve(World w)
+    {
+        var id = await Id(await Raise(w));
+        w.Days(3);
+        var r1 = await w.Reviewer(1);
+        var r2 = await w.Reviewer(2);
+        Assert.Equal(HttpStatusCode.NoContent, (await r1.PostAsJsonAsync($"/api/review/claims/{id}/verify", new { ok = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await r1.PostAsync($"/api/review/claims/{id}/approve", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Rahul.PostAsync($"/api/family/claims/{id}/agree", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await r2.PostAsync($"/api/review/claims/{id}/approve", null)).StatusCode);
+        return id;
+    }
+
+    [Fact]
+    public async Task Release_settings_are_saved_and_need_two_or_three_of_the_owners_own_people()
+    {
+        using var w = await Setup(trusted: false);
+        var before = await w.Owner.GetFromJsonAsync<JsonElement>("/api/release");
+        Assert.Equal(14, before.GetProperty("days").GetInt32());
+        Assert.Empty(before.GetProperty("trusted").EnumerateArray());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await w.Owner.PutAsJsonAsync("/api/release", new { days = 30, trusted = new[] { w.SunitaId } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await w.Owner.PutAsJsonAsync("/api/release", new { days = 5, trusted = new[] { w.SunitaId, w.RahulId } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await w.Owner.PutAsJsonAsync("/api/release", new { days = 30, trusted = new[] { w.SunitaId, Guid.NewGuid().ToString() } })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Owner.PutAsJsonAsync("/api/release", new { days = 30, trusted = new[] { w.SunitaId, w.RahulId } })).StatusCode);
+
+        var after = await w.Owner.GetFromJsonAsync<JsonElement>("/api/release");
+        Assert.Equal(30, after.GetProperty("days").GetInt32());
+        Assert.Equal(2, after.GetProperty("trusted").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_family_member_sees_what_is_shared_now_and_nothing_left_for_later()
+    {
+        using var w = await Setup();
+        var f = await Family(w.Sunita);
+
+        Assert.Equal("Mahesh Joshi", f.GetProperty("ownerName").GetString());
+        Assert.True(f.GetProperty("trusted").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, f.GetProperty("claim").ValueKind);
+        Assert.Equal(new[] { w.NowItem }, Titles(f));
+        Assert.Empty(Titles(await Family(w.Rahul)));
+        Assert.Empty((await (await w.Api.Owner("9833399887")).GetFromJsonAsync<JsonElement[]>("/api/family"))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Sunita.GetAsync($"/api/family/items/{w.AfterItem}/file")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_a_person_the_owner_named_can_report_the_death_and_only_once()
+    {
+        using var w = await Setup();
+        var stranger = await w.Api.Owner("9833399887");
+
+        Assert.Equal(HttpStatusCode.NotFound, (await Raise(w, stranger)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Raise(w, w.Rahul, w.SunitaId)).StatusCode); // someone else's place in the family
+        Assert.Equal(HttpStatusCode.BadRequest, (await Raise(w, date: "2026-12-25")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Raise(w, cert: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Raise(w)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Raise(w, w.Rahul, w.RahulId)).StatusCode);
+
+        var alert = await w.Owner.GetFromJsonAsync<JsonElement>("/api/me/claim");
+        Assert.Equal("raised", alert.GetProperty("stage").GetString());
+        Assert.Equal("Sunita Joshi", alert.GetProperty("claimantName").GetString());
+        Assert.Equal("Wife", alert.GetProperty("relation").GetString());
+    }
+
+    [Fact]
+    public async Task The_owner_can_cancel_and_then_nothing_is_ever_released_from_that_claim()
+    {
+        using var w = await Setup();
+        await Raise(w);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Owner.PostAsync("/api/me/claim/cancel", null)).StatusCode);
+
+        Assert.Equal("cancelled", await Stage(w));
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Owner.GetAsync("/api/me/claim")).StatusCode);
+        w.Days(20);
+        Assert.Equal(new[] { w.NowItem }, Titles(await Family(w.Sunita)));
+        Assert.Equal(HttpStatusCode.Conflict, (await w.Owner.PostAsync("/api/me/claim/cancel", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Reviewers_can_act_on_a_claim_only_after_the_owner_has_had_three_days_to_answer()
+    {
+        using var w = await Setup();
+        await Raise(w);
+        var r1 = await w.Reviewer();
+
+        var early = (await r1.GetFromJsonAsync<JsonElement[]>("/api/review/claims"))!.Single();
+        Assert.Equal("raised", early.GetProperty("stage").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await r1.PostAsJsonAsync($"/api/review/claims/{early.GetProperty("id").GetString()}/verify", new { ok = true })).StatusCode);
+        w.Days(3);
+        var raw = await r1.GetStringAsync("/api/review/claims");
+        var claim = JsonSerializer.Deserialize<JsonElement[]>(raw)!.Single();
+
+        Assert.Equal("review", claim.GetProperty("stage").GetString());
+        Assert.Equal("Mahesh Joshi", claim.GetProperty("ownerName").GetString());
+        Assert.Equal("Sunita Joshi", claim.GetProperty("claimantName").GetString());
+        Assert.Equal(1, claim.GetProperty("agreedCount").GetInt32()); // Sunita is trusted, and reporting counts as agreeing
+        // Reviewers see the claim, never the vault.
+        Assert.DoesNotContain("c2VhbGVkLWRlZWQ", raw);
+        Assert.DoesNotContain("Doctor numbers", raw);
+        Assert.DoesNotContain("share-for-sunita", raw);
+    }
+
+    [Fact]
+    public async Task Review_is_closed_to_everyone_but_reviewers()
+    {
+        using var w = await Setup();
+        var id = await Id(await Raise(w));
+        w.Days(3);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await w.Api.CreateClient().GetAsync("/api/review/claims")).StatusCode);
+        foreach (var c in new[] { w.Owner, w.Sunita })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await c.GetAsync("/api/review/claims")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await c.GetAsync($"/api/review/claims/{id}/certificate")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await c.PostAsync($"/api/review/claims/{id}/approve", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await c.PostAsJsonAsync($"/api/review/claims/{id}/pause", new { paused = true })).StatusCode);
+        }
+        Assert.Equal(new byte[] { 1, 2, 3 }, await (await w.Reviewer()).GetByteArrayAsync($"/api/review/claims/{id}/certificate"));
+        Assert.True((await (await w.Reviewer()).GetFromJsonAsync<JsonElement>("/api/me")).GetProperty("isReviewer").GetBoolean());
+        Assert.False((await w.Owner.GetFromJsonAsync<JsonElement>("/api/me")).GetProperty("isReviewer").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Approval_needs_a_verified_certificate_two_different_reviewers_and_two_trusted_people()
+    {
+        using var w = await Setup();
+        var id = await Id(await Raise(w));
+        var r1 = await w.Reviewer(1);
+        var r2 = await w.Reviewer(2);
+        Task<HttpResponseMessage> Go(HttpClient c) => c.PostAsync($"/api/review/claims/{id}/approve", null);
+        async Task<string> Why(HttpClient c) => (await (await Go(c)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()!;
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Go(r1)).StatusCode); // the owner still has time to answer
+        w.Days(3);
+        Assert.Equal("Verify the certificate first.", await Why(r1));
+        await r1.PostAsJsonAsync($"/api/review/claims/{id}/verify", new { ok = true });
+        Assert.Equal(HttpStatusCode.NoContent, (await Go(r1)).StatusCode);
+        Assert.Equal("The second approval must come from a different reviewer.", await Why(r1));
+        Assert.Equal("Blocked until 2 trusted people agree.", await Why(r2));
+        Assert.Equal("review", await Stage(w));
+
+        await w.Rahul.PostAsync($"/api/family/claims/{id}/agree", null);
+        Assert.Equal(HttpStatusCode.NoContent, (await Go(r2)).StatusCode);
+
+        var claim = (await Family(w.Sunita)).GetProperty("claim");
+        Assert.Equal("waiting", claim.GetProperty("stage").GetString());
+        Assert.Equal(w.Api.Clock.GetUtcNow().UtcDateTime.AddDays(14), claim.GetProperty("releaseAt").GetDateTime());
+    }
+
+    [Fact]
+    public async Task Items_are_released_only_when_the_waiting_period_ends_and_only_to_the_people_chosen()
+    {
+        using var w = await Setup();
+        await Approve(w);
+
+        w.Days(13.9);
+        Assert.Equal("waiting", await Stage(w));
+        Assert.Equal(new[] { w.NowItem }, Titles(await Family(w.Sunita)));
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Sunita.GetAsync($"/api/family/items/{w.AfterItem}/file")).StatusCode);
+
+        w.Days(0.2);
+        var f = await Family(w.Sunita);
+        Assert.Equal("released", f.GetProperty("claim").GetProperty("stage").GetString());
+        var item = f.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == w.AfterItem);
+        Assert.Equal("share-for-sunita", item.GetProperty("wrappedKey").GetString()); // her copy of the key, not the owner's
+        Assert.Equal("c2VhbGVkLWRlZWQ=", item.GetProperty("body").GetString());
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, await w.Sunita.GetByteArrayAsync($"/api/family/items/{w.AfterItem}/file"));
+        // Rahul is family, but the owner did not choose him for this item.
+        Assert.Empty(Titles(await Family(w.Rahul)));
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Rahul.GetAsync($"/api/family/items/{w.AfterItem}/file")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_owner_can_still_cancel_during_the_waiting_period_but_not_after_release()
+    {
+        using var w = await Setup();
+        await Approve(w);
+        w.Days(10);
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Owner.PostAsync("/api/me/claim/cancel", null)).StatusCode);
+        w.Days(10);
+        Assert.Equal("cancelled", await Stage(w));
+        Assert.Equal(new[] { w.NowItem }, Titles(await Family(w.Sunita)));
+
+        using var w2 = await Setup();
+        await Approve(w2);
+        w2.Days(15);
+        Assert.Equal(HttpStatusCode.Conflict, (await w2.Owner.PostAsync("/api/me/claim/cancel", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_paused_claim_is_not_released_until_the_pause_is_lifted()
+    {
+        using var w = await Setup();
+        var id = await Approve(w);
+        var r1 = await w.Reviewer();
+        Assert.Equal(HttpStatusCode.NoContent, (await r1.PostAsJsonAsync($"/api/review/claims/{id}/pause", new { paused = true })).StatusCode);
+
+        w.Days(20);
+        var claim = (await Family(w.Sunita)).GetProperty("claim");
+        Assert.Equal("waiting", claim.GetProperty("stage").GetString());
+        Assert.True(claim.GetProperty("paused").GetBoolean());
+        Assert.Equal(new[] { w.NowItem }, Titles(await Family(w.Sunita)));
+
+        await r1.PostAsJsonAsync($"/api/review/claims/{id}/pause", new { paused = false });
+        Assert.Equal("released", await Stage(w));
+    }
+
+    [Fact]
+    public async Task A_certificate_that_cannot_be_verified_asks_the_family_for_one_more_document()
+    {
+        using var w = await Setup();
+        var id = await Id(await Raise(w));
+        w.Days(3);
+        var r1 = await w.Reviewer();
+        await r1.PostAsJsonAsync($"/api/review/claims/{id}/verify", new { ok = false });
+
+        Assert.True((await Family(w.Sunita)).GetProperty("claim").GetProperty("needsMore").GetBoolean());
+        Assert.Equal(HttpStatusCode.Conflict, (await r1.PostAsync($"/api/review/claims/{id}/approve", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_a_trusted_person_can_agree_and_only_once()
+    {
+        using var w = await Setup();
+        var id = await Id(await Raise(w));
+        var stranger = await w.Api.Owner("9833399887");
+        var meera = await Id(await w.Owner.PostAsJsonAsync("/api/members", new { name = "Meera Joshi", relation = "Daughter", phone = "9822066778" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.PostAsync($"/api/family/claims/{id}/agree", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await w.Api.Owner("9822066778")).PostAsync($"/api/family/claims/{id}/agree", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Rahul.PostAsync($"/api/family/claims/{id}/agree", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Rahul.PostAsync($"/api/family/claims/{id}/agree", null)).StatusCode);
+        Assert.Equal(2, (await Family(w.Rahul)).GetProperty("claim").GetProperty("agreedCount").GetInt32());
+        Assert.NotNull(meera);
+    }
+
+    [Fact]
+    public async Task The_wait_can_be_skipped_in_development_only()
+    {
+        using var w = await Setup();
+        var id = await Id(await Raise(w));
+        var r1 = await w.Reviewer();
+        Assert.Equal(HttpStatusCode.NoContent, (await r1.PostAsync($"/api/review/claims/{id}/skip-wait", null)).StatusCode);
+        Assert.Equal("review", await Stage(w));
+
+        using var live = new Api { Env = "Production", Shared = w.Api };
+        var c = live.CreateClient();
+        c.DefaultRequestHeaders.Authorization = r1.DefaultRequestHeaders.Authorization;
+        Assert.Equal(HttpStatusCode.NotFound, (await c.PostAsync($"/api/review/claims/{id}/skip-wait", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Every_step_of_a_claim_is_in_the_owners_audit_log()
+    {
+        using var w = await Setup();
+        await Approve(w);
+        var actions = (await w.Owner.GetFromJsonAsync<JsonElement[]>("/api/me/audit"))!.Select(e => e.GetProperty("action").GetString()).ToArray();
+        Assert.Equal(new[] { "claim-approved", "claim-agreed", "claim-approved", "claim-certificate-verified", "claim-raised" }, actions.Take(5));
     }
 }

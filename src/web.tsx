@@ -1,76 +1,151 @@
-import { useRef, useState } from 'react'
-import { addDays, fmt, OWNER, TODAY, useStore } from './store'
-import { Icon } from './ui'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { day, fmt } from './store'
+import * as api from './api'
+import { Field, Icon, Otp } from './ui'
 
-const REVIEWERS = ['Anita Desai', 'Farhan Qureshi']
+const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
+type Me = { phone: string; isReviewer: boolean }
 
-export function Review() {
-  const { s, up } = useStore()
-  const c = s.claim
-  const [me, setMe] = useState(REVIEWERS[0])
+// Staff sign in with their mobile number, like everyone else. The server decides who is a reviewer.
+// ponytail: the staff session lives in memory only, so a reload signs the reviewer out.
+function StaffSignIn({ onDone }: { onDone: (me: Me) => void }) {
+  const [phone, setPhone] = useState('')
+  const [devCode, setDevCode] = useState<string>()
+  const [sent, setSent] = useState(false)
+  const [err, setErr] = useState('')
+  const send = async () => {
+    setErr('')
+    try { setDevCode((await api.requestCode(phone)).devCode); setSent(true) } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <div className="staff">
+      <h1>Reviewer sign-in</h1>
+      <form className="stack" onSubmit={e => { e.preventDefault(); send() }}>
+        <Field label="Your staff mobile number">
+          <span className="prefixed"><b>+91</b>
+            <input type="tel" inputMode="numeric" required pattern="[6-9][0-9]{9}" maxLength={10} title="A 10-digit Indian mobile number" value={phone} disabled={sent} onChange={e => setPhone(e.target.value.replace(/\D/g, ''))} />
+          </span>
+        </Field>
+        {!sent && <button className="btn">Send code</button>}
+      </form>
+      <p role="alert" className="err">{err}</p>
+      {sent && <Otp to={'+91 ' + phone} label="Sign in" onResend={send} hint={devCode && <>Development build: no SMS is sent. Your code is <b>{devCode}</b>.</>}
+        verify={async code => { await api.verifyCode(phone, code); onDone(await api.getMe()) }} />}
+    </div>
+  )
+}
+
+function Certificate({ c }: { c: api.ReviewClaim }) {
+  const [url, setUrl] = useState('')
+  const [err, setErr] = useState('')
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
+  const load = async () => {
+    setErr('')
+    try { setUrl(URL.createObjectURL(new Blob([await api.getCertificate(c.id) as BlobPart], { type: c.certType }))) } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <div className="cert">
+      <b>Certificate of death</b>
+      <dl><div><dt>Name</dt><dd>{c.ownerName}</dd></div><div><dt>Date of death</dt><dd>{fmt(c.dateOfDeath)}</dd></div><div><dt>File</dt><dd>{c.certName}</dd></div></dl>
+      {!url ? <button className="btn ghost" onClick={load}>Open the certificate</button>
+        : c.certType.startsWith('image/') ? <img src={url} alt={'Death certificate for ' + c.ownerName} />
+        : <a className="btn ghost" href={url} target="_blank" rel="noreferrer">Open {c.certName} in a new tab</a>}
+      <p role="alert" className="err">{err}</p>
+    </div>
+  )
+}
+
+function ClaimCard({ c, reload }: { c: api.ReviewClaim; reload: () => Promise<void> }) {
   const dlg = useRef<HTMLDialogElement>(null)
-  const set = (p: Partial<typeof c>) => up({ claim: { ...c, ...p } })
+  const [err, setErr] = useState('')
+  const act = async (f: () => Promise<void>) => { setErr(''); try { await f(); await reload() } catch (e) { setErr((e as Error).message) } }
   const nth = c.approvals.length === 0 ? 'first' : 'second'
   const blocked =
-    c.cert !== 'verified' ? 'Verify the certificate first.'
-    : c.approvals.includes(me) ? 'The second approval must come from a different reviewer.'
-    : c.approvals.length === 1 && c.agreed < 2 ? 'Blocked until 2 trusted people agree.'
+    !c.certVerified ? 'Verify the certificate first.'
+    : c.approvedByMe ? 'The second approval must come from a different reviewer.'
+    : c.approvals.length === 1 && c.agreedCount < 2 ? 'Blocked until 2 trusted people agree.'
     : ''
-  const approve = () => {
-    const approvals = [...c.approvals, me]
-    set(approvals.length === 2 ? { approvals, stage: 'waiting', releaseOn: addDays(TODAY, s.release.days) } : { approvals })
-  }
   const checks: [string, boolean, string][] = [
-    ['Certificate verified', c.cert === 'verified', c.cert === 'more' ? 'One more document requested from the family' : c.cert === 'verified' ? 'Matched with the civil registration record' : 'Not checked yet'],
-    ['Claimant named by the owner', true, 'Sunita Joshi, wife'],
-    ['Owner alerted, no response', true, `Push and SMS sent on ${fmt(TODAY)}`],
-    ['Trusted people agreed', c.agreed >= 2, `${c.agreed} of 2 have agreed`],
+    ['Certificate verified', c.certVerified, c.needsMore ? 'One more document requested from the family' : c.certVerified ? 'Marked as verified by a reviewer' : 'Not checked yet'],
+    ['Claimant named by the owner', true, `${c.claimantName}, ${c.relation.toLowerCase()}`],
+    ['Owner alerted, no response', true, `Alerted in the app on ${when(c.raisedAt)}`],
+    ['Trusted people agreed', c.agreedCount >= 2, c.trustedCount < 2 ? 'The owner picked no trusted people. Escalate to Vault support.' : `${Math.min(2, c.agreedCount)} of 2 have agreed`],
   ]
+  const skip = import.meta.env.DEV && <button className="btn ghost" onClick={() => act(() => api.skipWait(c.id))}>Development only: skip the wait</button>
+  return (
+    <article className="claim">
+      {c.stage === 'raised' ? <>
+        <p><b>{c.claimantName}</b> ({c.relation.toLowerCase()}) reported the death of <b>{c.ownerName}</b> on {when(c.raisedAt)}.</p>
+        <p className="hint">The owner has been alerted and can cancel until {when(c.reviewAt)}. Review opens after that.</p>
+        {skip}
+      </> : c.stage === 'review' ? (
+        <div className="review">
+          <section aria-label="Death certificate">
+            <Certificate c={c} />
+            <div className="pair">
+              <button className="btn" disabled={c.certVerified} onClick={() => act(() => api.verifyCertificate(c.id, true))}>{c.certVerified ? 'Certificate verified' : 'Mark as verified'}</button>
+              <button className="btn ghost" disabled={c.certVerified || c.needsMore} onClick={() => act(() => api.verifyCertificate(c.id, false))}>Ask for one more document</button>
+            </div>
+          </section>
+          <section aria-label="Checks and approval">
+            <p className="privacy"><Icon n="lock" size={18} />You see the claim, never what is inside the vault.</p>
+            <ul className="checks">
+              {checks.map(([t, ok, sub]) => <li key={t} className={ok ? 'ok' : ''}><Icon n={ok ? 'check' : 'clock'} size={18} /><span><b>{t}</b><small>{sub}</small></span></li>)}
+            </ul>
+            <p>Approvals: {c.approvals.length} of 2{c.approvals.length ? ` (${c.approvals.map(a => a.reviewer).join(', ')})` : ''}</p>
+            <button className="btn" disabled={!!blocked} onClick={() => dlg.current?.showModal()}>Give the {nth} approval</button>
+            <p className="hint" aria-live="polite">{blocked}</p>
+          </section>
+          <dialog ref={dlg}>
+            <form method="dialog">
+              <h2>Give the {nth} approval?</h2>
+              <p>You confirm that this claim for {c.ownerName} passes every check. {nth === 'second' ? `Release will be scheduled ${c.days} days from now.` : 'A second reviewer must also approve.'}</p>
+              <div className="pair"><button className="btn ghost" value="no">Not yet</button><button className="btn" value="yes" onClick={() => act(() => api.approveClaim(c.id))}>Approve</button></div>
+            </form>
+          </dialog>
+        </div>
+      ) : <>
+        <p className="banner"><Icon n="check" /><span><b>Approved for {c.ownerName} by {c.approvals.map(a => a.reviewer).join(' and ')}.</b> {c.stage === 'released' ? 'Items have been released.' : `Release is scheduled for ${when(c.releaseAt)}, the end of the ${c.days}-day waiting period.`}{c.paused ? ' Release is paused.' : ''}</span></p>
+        {c.stage === 'waiting' && <div className="pair">
+          <button className="btn ghost" onClick={() => act(() => api.pauseClaim(c.id, !c.paused))}>{c.paused ? 'Lift the pause' : 'Pause release (dispute or court order)'}</button>
+          {!c.paused && skip}
+        </div>}
+      </>}
+      <p role="alert" className="err">{err}</p>
+    </article>
+  )
+}
+
+function Shell({ me, onOut, children }: { me?: Me; onOut: () => void; children: ReactNode }) {
   return (
     <div className="web">
       <header className="webbar">
         <b>Vault review</b>
-        <label>Signed in as <select value={me} onChange={e => setMe(e.target.value)}>{REVIEWERS.map(r => <option key={r}>{r}</option>)}</select></label>
+        {me && <span>Signed in as +91 {me.phone} <button className="btn ghost small" onClick={onOut}>Sign out</button></span>}
       </header>
-      <main>
-        <h1>Claim review</h1>
-        {c.stage === 'review' ? (
-          <div className="review">
-            <section aria-label="Death certificate">
-              <div className="cert">
-                <b>Certificate of death</b>
-                <dl><div><dt>Name</dt><dd>{OWNER}</dd></div><div><dt>Registration no.</dt><dd>D-2026-118204</dd></div><div><dt>Issued by</dt><dd>Pune Municipal Corporation</dd></div></dl>
-                <i /><i /><i />
-              </div>
-              <div className="pair">
-                <button className="btn" disabled={c.cert === 'verified'} onClick={() => set({ cert: 'verified' })}>{c.cert === 'verified' ? 'Certificate verified' : 'Mark as verified'}</button>
-                <button className="btn ghost" disabled={c.cert !== 'pending'} onClick={() => set({ cert: 'more' })}>Ask for one more document</button>
-              </div>
-            </section>
-            <section aria-label="Checks and approval">
-              <p className="privacy"><Icon n="lock" size={18} />You see the claim, never what is inside the vault.</p>
-              <ul className="checks">
-                {checks.map(([t, ok, sub]) => <li key={t} className={ok ? 'ok' : ''}><Icon n={ok ? 'check' : 'clock'} size={18} /><span><b>{t}</b><small>{sub}</small></span></li>)}
-              </ul>
-              <p>Approvals: {c.approvals.length} of 2{c.approvals.length ? ` (${c.approvals.join(', ')})` : ''}</p>
-              <button className="btn" disabled={!!blocked} onClick={() => dlg.current?.showModal()}>Give the {nth} approval</button>
-              <p className="hint" aria-live="polite">{blocked}</p>
-            </section>
-            <dialog ref={dlg}>
-              <form method="dialog">
-                <h2>Give the {nth} approval?</h2>
-                <p>You confirm, as {me}, that this claim for {OWNER} passes every check. {nth === 'second' ? `Release will be scheduled for ${fmt(addDays(TODAY, s.release.days))}.` : 'A second reviewer must also approve.'}</p>
-                <div className="pair"><button className="btn ghost" value="no">Not yet</button><button className="btn" value="yes" onClick={approve}>Approve</button></div>
-              </form>
-            </dialog>
-          </div>
-        ) : c.stage === 'waiting' || c.stage === 'released' ? (
-          <p className="banner"><Icon n="check" /><span><b>Approved by {c.approvals.join(' and ')}.</b> {c.stage === 'released' ? 'Items have been released.' : `Release is scheduled for ${fmt(c.releaseOn)}, the end of the ${s.release.days}-day waiting period.`}{c.paused ? ' Release is paused.' : ''}</span></p>
-        ) : (
-          <p className="empty">No claims are waiting for review.{c.stage === 'raised' ? ' One claim is with the owner, who has been alerted and can still cancel it.' : ''}</p>
-        )}
-      </main>
+      <main>{children}</main>
     </div>
+  )
+}
+
+export function Review() {
+  const [me, setMe] = useState<Me>()
+  const [claims, setClaims] = useState<api.ReviewClaim[]>()
+  const [err, setErr] = useState('')
+  const reload = async () => { try { setClaims(await api.getReviewClaims()); setErr('') } catch (e) { setErr((e as Error).message) } }
+  useEffect(() => { if (me?.isReviewer) reload() }, [me])
+  const out = async () => { await api.signOut(); setMe(undefined); setClaims(undefined) }
+  if (!me) return <Shell onOut={out}><StaffSignIn onDone={setMe} /></Shell>
+  if (!me.isReviewer) return <Shell me={me} onOut={out}><h1>Claim review</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault reviewer.</b> Sign out and use your staff number.</span></p></Shell>
+  return (
+    <Shell me={me} onOut={out}>
+      <h1>Claim review</h1>
+      <p role="alert" className="err">{err}</p>
+      {!claims ? <p className="empty">Loading claims…</p>
+        : claims.length === 0 ? <p className="empty">No claims are waiting for review.</p>
+        : claims.map(c => <ClaimCard key={c.id} c={c} reload={reload} />)}
+      {claims && <button className="textlink" onClick={reload}>Check for new claims</button>}
+    </Shell>
   )
 }
 

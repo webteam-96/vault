@@ -191,9 +191,8 @@ export function Home() {
         <h1>Namaste</h1>
         <a className="iconbtn" href="#/reminders" aria-label="Reminders"><Icon n="bell" /></a>
       </div>
-      {s.claim.stage === 'raised' && (
-        <a className="banner bad" href="#/alert"><Icon n="alert" /><span><b>Your death has been reported.</b> See who raised it and cancel it.</span></a>
-      )}
+      {s.alert && <a className="banner bad" href="#/alert"><Icon n="alert" /><span><b>Your death has been reported.</b> See who reported it and cancel it.</span></a>}
+      {s.family.length > 0 && <a className="banner" href="#/f/home"><Icon n="family" /><span><b>Shared with you.</b> See what {s.family.map(f => f.ownerName).join(' and ')} shared with you.</span></a>}
       {s.items.length === 0 && <a className="banner" href="#/add"><Icon n="plus" /><span><b>Your vault is empty.</b> Add your first paper, photo or note.</span></a>}
       <a className="ledger" href="#/loans">
         <span><small>You have lent</small><b><Count to={sum('lent')} /></b></span>
@@ -270,8 +269,9 @@ export function ItemDetail({ id, readOnly }: { id: string; readOnly?: boolean })
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const i = s.items.find(x => x.id === id)
-  const back = readOnly ? (s.claim.stage === 'released' ? '/f/released' : '/f/home') : '/vault'
+  const from = readOnly ? s.family.find(f => f.items.some(x => x.id === id)) : undefined
+  const i = readOnly ? from?.items.find(x => x.id === id) : s.items.find(x => x.id === id)
+  const back = readOnly ? '/f/home' : '/vault'
   if (!i) return <Screen title="Item" back={back}><p className="empty">This item is not in the vault.</p></Screen>
   return (
     <Screen title={i.title} back={back}
@@ -307,7 +307,7 @@ export function ItemDetail({ id, readOnly }: { id: string; readOnly?: boolean })
         {i.reminder && <div><dt>Reminder</dt><dd>{fmt(addDays(i.reminder, -14))}</dd></div>}
       </dl>
       {!readOnly && <><h2>Who sees it</h2><p>{whoText(s, i)}</p></>}
-      {readOnly && <p className="hint">Left for you by Mahesh Joshi.</p>}
+      {readOnly && <p className="hint">Shared with you by {from?.ownerName}. Only you and the people they chose can see it.</p>}
     </Screen>
   )
 }

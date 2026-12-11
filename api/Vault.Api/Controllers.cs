@@ -61,7 +61,7 @@ public class AuthController(VaultDb db, IHostEnvironment env) : ControllerBase
 }
 
 [ApiController, Authorize, Route("api/me")]
-public class MeController(VaultDb db) : ControllerBase
+public class MeController(VaultDb db, IConfiguration cfg) : ControllerBase
 {
     private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
@@ -69,7 +69,20 @@ public class MeController(VaultDb db) : ControllerBase
     public async Task<IActionResult> Get()
     {
         var u = await db.Users.AsNoTracking().FirstAsync(x => x.Id == UserId);
-        return Ok(new { phone = u.Phone, hasKeys = u.KeyBundle is not null });
+        var name = await db.Profiles.Where(p => p.UserId == u.Id).Select(p => p.Name).FirstOrDefaultAsync();
+        return Ok(new { phone = u.Phone, hasKeys = u.KeyBundle is not null, name, isReviewer = Staff.IsReviewer(cfg, u.Phone) });
+    }
+
+    public record NameRequest(string? Name);
+
+    [HttpPut("name")]
+    public async Task<IActionResult> PutName(NameRequest req)
+    {
+        var name = req.Name?.Trim() ?? "";
+        if (name.Length is 0 or > 80) return Problem("Enter your name.", statusCode: 400);
+        await Staff.SetName(db, UserId, name);
+        await db.SaveChangesAsync();
+        return NoContent();
     }
 
     [HttpGet("keys")]

@@ -1,7 +1,7 @@
 # PROGRESS
 **Goal:** Build Vault (web application and mobile app) from the PRD.
 **Done-condition (phase 1):** all 33 prototype screens click through in Chrome at desktop and phone sizes; build passes.
-**Status:** Phase 2 of 6 mostly done (web and API); the React Native app is not started. **Last updated:** 2026-12-10
+**Status:** Phases 1 to 5 of 6 built on web and API; phase 6 (partner) and the React Native app are not started. **Last updated:** 2026-12-11
 
 ## Done
 - [x] Phase 1, clickable prototype of all 33 screens. Verified in Chrome at 1440, 768 and 390x700.
@@ -25,13 +25,24 @@
   repayment reminder. 70/70 API tests. Verified in Chrome at 390x700 and 1440x900. New tables are now added to an
   existing database file at start-up (no reset needed).
 
+- [x] Phase 5, release: trusted people and waiting period saved to the account; a family member's own view
+  ("Shared with you"); report a death with a certificate; the owner's alert and cancel; reviewer sign-in on the web
+  application (staff numbers in the server setting `Reviewers`); certificate check, two approvals by different
+  reviewers, two trusted people must agree, pause, waiting period, release; the released sealed item opens on the
+  family member's device with their own key. 84/84 API tests, 15/15 web tests. Verified in Chrome at 390x700 and
+  1440x900 (whole journey with an owner, two family members and two reviewers), sweep of 102 pages clean.
+  All demo data and the "Prototype controls" are removed.
+
 ## Not done
-- Phase 3 still open: release settings saved to the account, a family member's own view of items shared
-  "now", delete account.
+- Phase 3 still open: delete account.
 - Phase 4 still open: Aadhaar eSign (needs a provider), sending the link by SMS (needs a provider; the owner
   copies the link for now, and it is shown only once), editing or deleting a loan, marking a loan repaid.
-- Phases 5 and 6: death claim and reviewer, release, partner. Those screens still run on demo data.
-- The server keeps a member's wrapped key but no endpoint hands it out yet; that is the phase 5 release step.
+- Phase 5 still open: no message reaches anyone outside the app (the owner sees the alert only when they open
+  the app; no SMS or email); "one more document" has no upload, the screen says to contact support; a family
+  member who joins after an item was sealed gets their key copy only when the owner next opens their vault, so if
+  the owner dies first that item cannot be opened by them; the reviewer's session is lost on reload; the
+  "skip the wait" buttons exist only in Development.
+- Phase 6: partner dashboard still runs on demo data.
 - React Native mobile app: not started (decision: web first).
 - No SMS provider: the code is shown on screen in development; invites send no message.
 - SQLite with EnsureCreated, no migrations: a schema change needs a fresh database file. PostgreSQL not installed.

@@ -1,13 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
-import { addDays, FAMILY_ME, fmt, go, names, OWNER, TODAY, useStore, type Stage } from './store'
-import { inviteMember } from './api'
+import { day, fmt, go, names, TODAY, useStore, type FamilyView } from './store'
+import * as api from './api'
+import { toBase64 } from './crypto'
 import { Doc, Field, Hold, Icon, Screen, Seal } from './ui'
+
+const yourName = () => { try { return localStorage.getItem('vault-your-name') ?? '' } catch { return '' } }
+const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
 
 // Owner side
 
 export function Family() {
-  const { s, signedIn } = useStore()
+  const { s } = useStore()
   const count = (id: string, who: string) => s.items.filter(i => i.who === who && i.members.includes(id)).length
   return (
     <Screen title="Family members" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}>
@@ -23,7 +27,7 @@ export function Family() {
       <h2>Release settings</h2>
       <a className="tray row" href="#/release">
         <Icon n="clock" />
-        <span className="grow"><b>{s.release.days}-day waiting period</b><small>{signedIn ? 'Not saved to your account yet. ' : ''}{s.release.trusted.length ? `Trusted: ${names(s, s.release.trusted)}. 2 must agree.` : 'No trusted people picked yet'}</small></span>
+        <span className="grow"><b>{s.release.days}-day waiting period</b><small>{s.release.trusted.length ? `Trusted: ${names(s, s.release.trusted)}. 2 must agree.` : 'No trusted people picked yet. Nothing can be released until you pick them.'}</small></span>
         <Icon n="next" />
       </a>
     </Screen>
@@ -41,7 +45,8 @@ export function Invite() {
         const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
         setBusy(true); setErr('')
         try {
-          await inviteMember({ name: f.name, relation: f.relation, phone: f.phone })
+          await api.inviteMember({ name: f.name, relation: f.relation, phone: f.phone, yourName: f.yourName })
+          try { localStorage.setItem('vault-your-name', f.yourName) } catch { /* private mode: ask again next time */ }
           await refresh()
           go('/family')
         } catch (x) { setErr((x as Error).message); setBusy(false) }
@@ -56,19 +61,26 @@ export function Invite() {
         <Field label="Mobile number" hint="Vault does not send invite messages yet. Ask them to sign up with this number; they see nothing until you share an item with them.">
           <input name="phone" type="tel" inputMode="numeric" required pattern="[6-9][0-9]{9}" maxLength={10} title="A 10-digit Indian mobile number" />
         </Field>
+        <Field label="Your name" hint="Shown to them, so they know whose vault this is."><input name="yourName" required maxLength={80} autoComplete="name" defaultValue={yourName()} /></Field>
       </form>
     </Screen>
   )
 }
 
 export function Release() {
-  const { s, up } = useStore()
+  const { s, refresh } = useStore()
   const [days, setDays] = useState(s.release.days)
   const [trusted, setTrusted] = useState(s.release.trusted)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
   const full = trusted.length >= 3
+  const save = async () => {
+    setBusy(true); setErr('')
+    try { await api.putRelease(days, trusted); await refresh(); go('/family') } catch (e) { setErr((e as Error).message); setBusy(false) }
+  }
   return (
     <Screen title="Release settings" back="/family"
-      foot={<button className="btn" disabled={trusted.length < 2} onClick={() => { up({ release: { days, trusted } }); go('/family') }}>Save</button>}>
+      foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={trusted.length < 2 || busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button></>}>
       <fieldset><legend>Waiting period</legend>
         <p>After Vault approves a claim, your family waits this long before anything is released. You can cancel at any time during it.</p>
         <div className="seg">
@@ -76,7 +88,8 @@ export function Release() {
         </div>
       </fieldset>
       <fieldset><legend>Trusted people</legend>
-        <p>Pick up to 3. Two of them must agree that you have died before Vault releases anything.</p>
+        <p>Pick 2 or 3. Two of them must agree that you have died before Vault releases anything.</p>
+        {s.members.length < 2 && <p className="banner"><Icon n="family" /><span>You need at least 2 family members first. <a href="#/invite">Invite a family member</a>.</span></p>}
         <div className="tray">
           {s.members.map(m => {
             const on = trusted.includes(m.id)
@@ -95,17 +108,23 @@ export function Release() {
 }
 
 export function Alert() {
-  const { s, up } = useStore()
-  const c = s.claim
-  if (c.stage !== 'none' && c.stage !== 'raised') {
-    return <Screen title="Death reported" back="/home"><p className="empty">There is no open claim to cancel.</p></Screen>
+  const { s, refresh } = useStore()
+  const [err, setErr] = useState('')
+  useEffect(() => { refresh().catch(() => {}) }, [])
+  const c = s.alert
+  if (!c) return <Screen title="Death reported" back="/home"><p className="empty">No one has reported your death. There is nothing to cancel.</p></Screen>
+  const cancel = async () => {
+    setErr('')
+    try { await api.cancelMyClaim(); go('/cancelled'); await refresh() } catch (e) { setErr((e as Error).message) }
   }
   return (
     <Screen title="Death reported" back="/home" tone="grave"
-      foot={<><Hold onDone={() => { up({ claim: { ...c, stage: 'cancelled' } }); go('/cancelled') }}>I'm alive, cancel this</Hold><p className="hint">Press and hold until the bar fills.</p></>}>
+      foot={<><p role="alert" className="err">{err}</p><Hold onDone={cancel}>I'm alive, cancel this</Hold><p className="hint">Press and hold until the bar fills.</p></>}>
       <Icon n="alert" size={40} />
-      <p className="lead"><b>Sunita Joshi</b>, your wife, told Vault on {fmt(TODAY)} that you have died.</p>
-      <p>Nothing has been shared. If you do nothing, Vault will check the death certificate and, after your {s.release.days}-day waiting period, release the items you left for your family.</p>
+      <p className="lead"><b>{c.claimantName}</b> ({c.relation.toLowerCase()}) told Vault on {when(c.raisedAt)} that you have died.</p>
+      <p>Nothing has been shared. {c.stage === 'waiting'
+        ? `Vault has approved the claim. Unless you cancel, the items you left for your family are released on ${when(c.releaseAt)}.`
+        : `If you do nothing, Vault checks the death certificate from ${when(c.reviewAt)} and, after your ${c.days}-day waiting period, releases the items you left for your family.`}</p>
       <p>If you are reading this, cancel the claim now.</p>
     </Screen>
   )
@@ -116,11 +135,11 @@ export const Cancelled = () => (
     <Icon n="check" size={48} />
     <h1>Claim cancelled</h1>
     <p>Nothing was shared. Your vault is exactly as you left it.</p>
-    <p>Sunita Joshi has been told that you cancelled the claim.</p>
+    <p>The person who reported it will see that you cancelled the claim.</p>
   </Screen>
 )
 
-// Family member side (seen as Sunita)
+// Family member side: the signed-in person, as seen by the owners who named them.
 
 const Paused = () => (
   <motion.p className="banner bad" initial={{ y: -16, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
@@ -128,120 +147,179 @@ const Paused = () => (
   </motion.p>
 )
 
-export function FHome() {
-  const { s } = useStore()
-  const shared = s.items.filter(i => i.who === 'now' && i.members.includes(FAMILY_ME))
-  const open = ['raised', 'review', 'waiting'].includes(s.claim.stage)
+/** The family this screen is about: the one in the address, or the first one. */
+const useFamily = (id: string) => {
+  const { s, refresh } = useStore()
+  useEffect(() => { refresh().catch(() => {}) }, []) // a claim moves on without this person doing anything
+  return s.family.find(f => f.memberId === id) ?? s.family[0]
+}
+const NoFamily = ({ title }: { title: string }) => <Screen title={title} back="/f/home"><p className="empty">No one has added your mobile number to their family yet.</p></Screen>
+const isOpen = (f: FamilyView) => !!f.claim && ['raised', 'review', 'waiting'].includes(f.claim.stage)
+
+function Agree({ f }: { f: FamilyView }) {
+  const { refresh } = useStore()
+  const [err, setErr] = useState('')
+  const c = f.claim!
   return (
-    <Screen title="Family home">
-      {s.claim.paused && <Paused />}
-      {open && <a className="banner" href={s.claim.stage === 'waiting' ? '#/f/waiting' : '#/f/claim'}><Icon n="clock" /><span><b>Your claim is in progress.</b> See where it is.</span></a>}
-      {s.claim.stage === 'released' && <a className="banner" href="#/f/released"><Icon n="eye" /><span><b>Items have been released to you.</b> Open them.</span></a>}
-      <h2>Shared with you by {OWNER}</h2>
-      {shared.length === 0 ? <p className="empty">Nothing is shared with you yet.</p> : (
-        <div className="tray">{shared.map(i => <a className="row" key={i.id} href={'#/f/item/' + i.id}><Doc sealed={i.sealed} /><span className="grow"><b>{i.title}</b><small>{i.type}</small></span><Icon n="next" /></a>)}</div>
-      )}
-      <h2>Your private space</h2>
-      <a className="tray row" href="#/welcome"><Icon n="lock" /><span className="grow"><b>Start your own vault</b><small>Only you see what you keep here.</small></span><Icon n="next" /></a>
-      {!open && s.claim.stage !== 'released' && <a className="textlink quiet" href="#/f/report">Report a death</a>}
+    <div className="banner bad agree">
+      <Icon n="alert" />
+      <span>
+        <span><b>{c.claimantName} has told Vault that {f.ownerName} has died.</b> You are one of the people {f.ownerName} trusted to confirm it. Agree only if you know it is true.</span>
+        <Hold onDone={async () => { setErr(''); try { await api.agreeClaim(c.id); await refresh() } catch (e) { setErr((e as Error).message) } }}>I agree, it is true</Hold>
+        <small>Press and hold until the bar fills.</small>
+        <span role="alert" className="err">{err}</span>
+      </span>
+    </div>
+  )
+}
+
+export function FHome() {
+  const { s, refresh } = useStore()
+  useEffect(() => { refresh().catch(() => {}) }, [])
+  return (
+    <Screen title="Shared with you" back="/home">
+      {s.family.length === 0 && <p className="empty">No one has added your mobile number to their family yet. When someone does, what they share with you appears here.</p>}
+      {s.family.map(f => {
+        const c = f.claim
+        const now = f.items.filter(i => i.who === 'now')
+        return (
+          <section key={f.memberId} className="stack">
+            <h2>{f.ownerName}</h2>
+            {c?.paused && <Paused />}
+            {c && isOpen(f) && f.trusted && !c.agreed && c.stage !== 'waiting' && <Agree f={f} />}
+            {c && isOpen(f) && <a className="banner" href={(c.stage === 'waiting' ? '#/f/waiting/' : '#/f/claim/') + f.memberId}><Icon n="clock" /><span><b>{c.mine ? 'Your claim is in progress.' : 'A claim is in progress.'}</b> See where it is.</span></a>}
+            {c?.stage === 'cancelled' && <a className="banner" href={'#/f/claim/' + f.memberId}><Icon n="check" /><span><b>The claim was cancelled.</b> {f.ownerName} told Vault they are alive.</span></a>}
+            {c?.stage === 'released' && <a className="banner" href={'#/f/released/' + f.memberId}><Icon n="eye" /><span><b>Items have been released to you.</b> Open them.</span></a>}
+            {now.length === 0 ? <p className="empty">Nothing is shared with you yet.</p> : (
+              <div className="tray">{now.map(i => <a className="row" key={i.id} href={'#/f/item/' + i.id}><Doc sealed={i.sealed} /><span className="grow"><b>{i.title}</b><small>{i.type}</small></span><Icon n="next" /></a>)}</div>
+            )}
+            {!isOpen(f) && c?.stage !== 'released' && <a className="textlink quiet" href={'#/f/report/' + f.memberId}>Report the death of {f.ownerName}</a>}
+          </section>
+        )
+      })}
     </Screen>
   )
 }
 
-export function FReport() {
-  const { s } = useStore()
-  const named = s.members.some(m => m.id === FAMILY_ME)
+export function FReport({ id }: { id: string }) {
+  const { up } = useStore()
+  const f = useFamily(id)
+  if (!f) return <NoFamily title="Report a death" />
+  if (isOpen(f) || f.claim?.stage === 'released') return <Screen title="Report a death" back="/f/home"><p className="empty">A claim for {f.ownerName} already exists.</p><a className="btn" href={'#/f/claim/' + f.memberId}>See the claim</a></Screen>
   return (
-    <Screen title="Report a death" back="/f/home" tone="grave" foot={named && <button className="btn" form="report">Continue</button>}>
-      {!named ? <p className="banner bad"><Icon n="alert" /><span>You are not named by the owner, so you cannot raise a claim here. Contact Vault support.</span></p> : (
-        <form id="report" className="stack" onSubmit={e => { e.preventDefault(); go('/f/certificate') }}>
-          <p>We are sorry for your loss. We will ask for three things, then check them with care.</p>
-          <Field label="Who has died"><select required><option>{OWNER}</option></select></Field>
-          <Field label="Date of death"><input type="date" required max={TODAY} /></Field>
-          <Field label="Your relationship to them"><select required defaultValue="Wife">{['Wife', 'Husband', 'Son', 'Daughter', 'Other'].map(r => <option key={r}>{r}</option>)}</select></Field>
-        </form>
-      )}
+    <Screen title="Report a death" back="/f/home" tone="grave" foot={<button className="btn" form="report">Continue</button>}>
+      <form id="report" className="stack" onSubmit={e => {
+        e.preventDefault()
+        up({ report: { memberId: f.memberId, date: new FormData(e.currentTarget).get('date') as string } })
+        go('/f/certificate')
+      }}>
+        <p>We are sorry for your loss. We will ask for the date and the death certificate, then check them with care.</p>
+        <dl className="facts">
+          <div><dt>Who has died</dt><dd>{f.ownerName}</dd></div>
+          <div><dt>Your relationship to them</dt><dd>{f.relation}</dd></div>
+        </dl>
+        <Field label="Date of death"><input name="date" type="date" required max={TODAY} /></Field>
+        <p className="hint">{f.ownerName} is alerted at once and can cancel this if it is a mistake.</p>
+      </form>
     </Screen>
   )
 }
 
 export function FCert() {
-  const { s, up } = useStore()
-  const [file, setFile] = useState('')
-  const submit = () => { up({ claim: { ...s.claim, stage: 'raised', approvals: [], cert: 'pending', releaseOn: undefined } }); go('/f/claim') }
+  const { s, up, refresh } = useStore()
+  const [file, setFile] = useState<File>()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const r = s.report
+  if (!r) return <Screen title="Upload the death certificate" back="/f/home"><p className="empty">Start from Report a death.</p></Screen>
+  const submit = async () => {
+    if (!file) return
+    setBusy(true); setErr('')
+    try {
+      await api.raiseClaim(r.memberId, { dateOfDeath: r.date, certName: file.name, certType: file.type || 'application/octet-stream', cert: toBase64(new Uint8Array(await file.arrayBuffer())) })
+      await refresh()
+      go('/f/claim/' + r.memberId)
+      up({ report: undefined })
+    } catch (e) { setErr((e as Error).message); setBusy(false) }
+  }
   return (
-    <Screen title="Upload the death certificate" back="/f/report" tone="grave" foot={<button className="btn" disabled={!file} onClick={submit}>Submit claim</button>}>
-      <p>A photo or a PDF of the certificate issued by the municipal office. Vault reviewers see the certificate. They never see what is inside the vault.</p>
+    <Screen title="Upload the death certificate" back={'/f/report/' + r.memberId} tone="grave"
+      foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={!file || busy} onClick={submit}>{busy ? 'Sending…' : 'Submit claim'}</button></>}>
+      <p>A photo or a PDF of the certificate issued by the municipal office, up to 8 MB. Vault reviewers see the certificate. They never see what is inside the vault.</p>
       <label className="drop">
         <Icon n={file ? 'check' : 'upload'} size={28} />
-        <b>{file || 'Photograph or upload the certificate'}</b>
-        <input type="file" className="sr" accept="image/*,application/pdf" capture="environment" onChange={e => setFile(e.target.files?.[0]?.name ?? '')} />
+        <b>{file?.name ?? 'Photograph or upload the certificate'}</b>
+        <input type="file" className="sr" accept="image/*,application/pdf" onChange={e => {
+          const x = e.target.files?.[0]
+          if (x && x.size > 8 * 1024 * 1024) { setErr(`${x.name} is larger than 8 MB.`); return }
+          setErr(''); setFile(x)
+        }} />
       </label>
-      {!file && <button type="button" className="textlink" onClick={() => setFile('death-certificate.jpg')}>Prototype: attach a sample certificate</button>}
     </Screen>
   )
 }
 
-const STEPS: [string, string][] = [
-  ['Claim received', 'We have your certificate.'],
-  [`${OWNER.split(' ')[0]} is alerted`, 'If this is a mistake, he can cancel it.'],
-  ['Vault checks the certificate', 'Two reviewers approve, and two trusted people agree.'],
-  ['Waiting period', 'Set by the owner.'],
-  ['Items released', 'You see only what was left for you.'],
-]
-const AT: Record<Stage, number> = { none: -1, cancelled: -1, raised: 1, review: 2, waiting: 3, released: 5 }
+const AT: Record<api.Stage, number> = { cancelled: -1, raised: 1, review: 2, waiting: 3, released: 5 }
 
-export function FClaim() {
-  const { s } = useStore()
-  const c = s.claim
-  const at = AT[c.stage]
+export function FClaim({ id }: { id: string }) {
+  const f = useFamily(id)
+  if (!f) return <NoFamily title="Claim" />
+  const c = f.claim
+  const at = c ? AT[c.stage] : -1
+  const first = f.ownerName.split(' ')[0]
+  const steps: [string, string][] = [
+    ['Claim received', 'We have the certificate.'],
+    [`${first} is alerted`, c?.stage === 'raised' ? `If this is a mistake, they can cancel it. Vault starts checking on ${when(c.reviewAt)}.` : 'If this is a mistake, they can cancel it.'],
+    ['Vault checks the certificate', `Two reviewers approve, and two trusted people agree. ${c ? Math.min(2, c.agreedCount) : 0} of 2 have agreed.`],
+    ['Waiting period', `${f.days} days`],
+    ['Items released', 'You see only what was left for you.'],
+  ]
   return (
-    <Screen title="Claim received" back="/f/home" tone="grave" foot={c.stage === 'waiting' ? <a className="btn" href="#/f/waiting">See the release date</a> : c.stage === 'released' ? <a className="btn" href="#/f/released">Open released items</a> : undefined}>
-      {c.paused && <Paused />}
-      {c.stage === 'none' && <p className="empty">You have not reported anything.</p>}
-      {c.stage === 'cancelled' && <p className="banner"><Icon n="check" /><span><b>The claim was cancelled.</b> {OWNER} told Vault he is alive. Nothing was shared.</span></p>}
-      {c.cert === 'more' && at === 2 && <p className="banner bad"><Icon n="alert" /><span><b>We need one more document.</b> We could not verify the certificate online. Please send a hospital or crematorium record to Vault support.</span></p>}
+    <Screen title="Claim received" back="/f/home" tone="grave" foot={c?.stage === 'waiting' ? <a className="btn" href={'#/f/waiting/' + f.memberId}>See the release date</a> : c?.stage === 'released' ? <a className="btn" href={'#/f/released/' + f.memberId}>Open released items</a> : undefined}>
+      {c?.paused && <Paused />}
+      {!c && <p className="empty">No one has reported anything about {f.ownerName}.</p>}
+      {c?.stage === 'cancelled' && <p className="banner"><Icon n="check" /><span><b>The claim was cancelled.</b> {f.ownerName} told Vault they are alive. Nothing was shared.</span></p>}
+      {c?.needsMore && at === 2 && <p className="banner bad"><Icon n="alert" /><span><b>We need one more document.</b> We could not verify the certificate. Please send a hospital or crematorium record to Vault support.</span></p>}
       {at > 0 && (
-        <>
-          <p>We send you a message at each step.</p>
-          <ol className="steps">
-            {STEPS.map(([t, sub], i) => <li key={t} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}><b>{t}</b><small>{i === 3 ? `${s.release.days} days` : sub}</small></li>)}
-          </ol>
-        </>
+        <ol className="steps">
+          {steps.map(([t, sub], i) => <li key={t} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}><b>{t}</b><small>{sub}</small></li>)}
+        </ol>
       )}
     </Screen>
   )
 }
 
-export function FWaiting() {
-  const { s } = useStore()
-  const c = s.claim
-  if (c.stage !== 'waiting') {
-    return <Screen title="Waiting period" back="/f/claim"><p className="empty">{c.stage === 'released' ? 'The waiting period is over.' : 'The waiting period starts after Vault approves the claim.'}</p>{c.stage === 'released' && <a className="btn" href="#/f/released">Open released items</a>}</Screen>
+export function FWaiting({ id }: { id: string }) {
+  const f = useFamily(id)
+  if (!f) return <NoFamily title="Waiting period" />
+  const c = f.claim
+  if (c?.stage !== 'waiting' || !c.releaseAt) {
+    return <Screen title="Waiting period" back={'/f/claim/' + f.memberId}><p className="empty">{c?.stage === 'released' ? 'The waiting period is over.' : 'The waiting period starts after Vault approves the claim.'}</p>{c?.stage === 'released' && <a className="btn" href={'#/f/released/' + f.memberId}>Open released items</a>}</Screen>
   }
-  const on = c.releaseOn ?? addDays(TODAY, s.release.days)
+  const left = Math.max(0, Math.ceil((new Date(c.releaseAt.endsWith('Z') ? c.releaseAt : c.releaseAt + 'Z').getTime() - Date.now()) / 86_400_000))
   return (
-    <Screen title="Waiting period" back="/f/claim" tone="center grave">
+    <Screen title="Waiting period" back={'/f/claim/' + f.memberId} tone="center grave">
       {c.paused && <Paused />}
-      <svg className="ring" viewBox="0 0 120 120" role="img" aria-label={`${s.release.days} days left`}>
+      <svg className="ring" viewBox="0 0 120 120" role="img" aria-label={`${left} days left`}>
         <circle cx="60" cy="60" r="52" />
-        <circle cx="60" cy="60" r="52" pathLength="100" strokeDasharray="100" strokeDashoffset="0" />
-        <text x="60" y="62" textAnchor="middle">{s.release.days}</text>
-        <text x="60" y="80" textAnchor="middle" className="unit">days left</text>
+        <circle cx="60" cy="60" r="52" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - Math.min(100, (left / f.days) * 100)} />
+        <text x="60" y="62" textAnchor="middle">{left}</text>
+        <text x="60" y="80" textAnchor="middle" className="unit">{left === 1 ? 'day left' : 'days left'}</text>
       </svg>
-      <p className="lead">Items will be released on <b>{fmt(on)}</b>.</p>
-      <p>Vault approved the claim on {fmt(TODAY)}. The owner chose a {s.release.days}-day wait before anything is shared.</p>
+      <p className="lead">{c.paused ? <>Release was set for <b>{when(c.releaseAt)}</b>, and is paused.</> : <>Items will be released on <b>{when(c.releaseAt)}</b>.</>}</p>
+      <p>Vault approved the claim. {f.ownerName} chose a {f.days}-day wait before anything is shared.</p>
     </Screen>
   )
 }
 
-export function FReleased() {
-  const { s } = useStore()
-  const mine = s.items.filter(i => i.who === 'after' && i.members.includes(FAMILY_ME))
-  if (s.claim.stage !== 'released') return <Screen title="Items released" back="/f/home"><p className="empty">Nothing has been released yet.</p></Screen>
+export function FReleased({ id }: { id: string }) {
+  const f = useFamily(id)
+  if (!f) return <NoFamily title="Items released" />
+  const mine = f.items.filter(i => i.who === 'after')
+  if (f.claim?.stage !== 'released') return <Screen title="Items released" back="/f/home"><p className="empty">Nothing has been released yet.</p></Screen>
   return (
     <Screen title="Items released" back="/f/home" tone="grave">
-      <p>{OWNER} left these {mine.length} items for you. No one else can see them.</p>
+      <p>{mine.length === 0 ? `${f.ownerName} did not leave any items for you.` : `${f.ownerName} left ${mine.length === 1 ? 'this item for you. Only the people they chose can see it.' : `these ${mine.length} items for you. Only the people they chose can see them.`}`}</p>
       <div className="tray">
         {mine.map((i, n) => (
           <motion.a className="row" key={i.id} href={'#/f/item/' + i.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: n * 0.06 }}>

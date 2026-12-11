@@ -9,7 +9,7 @@ namespace Vault.Api;
 public record AccessMember(Guid Id, string? WrappedKey);
 public record AccessRequest(string? Who, List<AccessMember>? Members);
 public record EditRequest(string? Tab, string? Body, string? Reminder);
-public record MemberRequest(string? Name, string? Relation, string? Phone);
+public record MemberRequest(string? Name, string? Relation, string? Phone, string? YourName);
 public record ItemRequest(string? Tab, string? Kind, bool Sealed, string? Who, List<AccessMember>? Members, string? Body,
     string? WrappedKey, string? Reminder, string? FileName, string? FileType, string? File);
 
@@ -65,6 +65,7 @@ public class MembersController(VaultDb db) : OwnerController(db)
         // ponytail: no invite SMS is sent, because no SMS provider is chosen yet. The member joins by signing up with this number.
         var member = new Member { Id = Guid.NewGuid(), OwnerId = UserId, Name = name, Relation = relation, Phone = req.Phone!, CreatedAt = Db.Now };
         Db.Members.Add(member);
+        if (req.YourName?.Trim() is { Length: > 0 and <= 80 } mine) await Staff.SetName(Db, UserId, mine);
         Db.Audit(UserId, "member-invited");
         await Db.SaveChangesAsync();
         return Created($"/api/members/{member.Id}", new { id = member.Id });
