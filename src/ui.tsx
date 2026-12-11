@@ -52,8 +52,8 @@ export const Seal = ({ size = 24 }: { size?: number }) => (
   <svg className="seal" width={size} height={size} viewBox="-50 -50 100 100" aria-hidden="true"><SealShape /></svg>
 )
 
-export const Doc = ({ sealed, big }: { sealed?: boolean; big?: boolean }) => (
-  <span className={'doc' + (big ? ' big' : '')} aria-hidden="true">
+export const Doc = ({ sealed, big, kind = 'file' }: { sealed?: boolean; big?: boolean; kind?: 'photo' | 'file' | 'note' }) => (
+  <span className={'doc is-' + kind + (big ? ' big' : '')} aria-hidden="true">
     <i /><i /><i />
     {sealed && <Seal size={big ? 60 : 22} />}
   </span>

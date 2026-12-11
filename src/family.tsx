@@ -19,7 +19,8 @@ export function Family() {
       <div className="tray">
         {s.members.map(m => (
           <div className="row" key={m.id}>
-            <span className="grow"><b>{m.name}</b><small>{m.relation}{m.joined ? '' : ', invited, not joined yet'}</small></span>
+            <span className="initials" aria-hidden="true">{m.name.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}</span>
+            <span className="grow"><b>{m.name}</b><small>{m.relation}{m.joined ? '' : ', not joined yet'}</small></span>
             <span className="end"><small>Sees {count(m.id, 'now')} now</small><small>{count(m.id, 'after')} after your death</small></span>
           </div>
         ))}

@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import { getLoans, getMyClaim, getMyPartners, getRelease, signOut, type ApiFamily, type ApiFamilyClaim, type ApiLoan, type OwnerAlert, type PartnerAsk } from './api'
+import { getLoans, getMe, getMyClaim, getMyPartners, getRelease, signOut, type ApiFamily, type ApiFamilyClaim, type ApiLoan, type OwnerAlert, type PartnerAsk } from './api'
 import { loadFamily, loadVault } from './vault'
 
 // Everything here is the signed-in person's real data from the API. Signed out, it is empty.
@@ -34,6 +34,8 @@ export type State = {
   family: FamilyView[]
   /** Partner firms that asked to see this person's status. */
   partners: PartnerAsk[]
+  /** The person's own name, once they have given it (when inviting family or recording a loan). */
+  name?: string
   /** A death report being filled in, between its two screens. */
   report?: { memberId: string; date: string }
   draft: Draft; newId?: string; lastLoan: string
@@ -79,8 +81,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [signedIn, setSignedIn] = useState(false)
   const up = (p: Patch) => setS(s => ({ ...s, ...(typeof p === 'function' ? p(s) : p) }))
   const refresh = async (newId?: string) => {
-    const [vault, rawLoans, release, alert, family, partners] = await Promise.all([loadVault(), getLoans(), getRelease(), getMyClaim(), loadFamily(), getMyPartners()])
-    setS(st => ({ ...st, ...vault, loans: rawLoans.map(toLoan), release, alert, family, partners, newId, draft: {} }))
+    const [vault, rawLoans, release, alert, family, partners, me] = await Promise.all([loadVault(), getLoans(), getRelease(), getMyClaim(), loadFamily(), getMyPartners(), getMe()])
+    setS(st => ({ ...st, ...vault, loans: rawLoans.map(toLoan), release, alert, family, partners, name: me.name ?? undefined, newId, draft: {} }))
     setSignedIn(true)
   }
   const leave = async () => {
@@ -102,5 +104,11 @@ export const reminders = (s: State) =>
     ...s.items.filter(i => i.reminder).map(i => ({ date: i.reminder!, label: i.title, sub: 'Renewal', href: '#/item/' + i.id })),
     ...s.loans.filter(l => l.reminder).map(l => ({ date: l.reminder!, label: `${l.person}, ${rupee(l.amount)}`, sub: 'Repayment', href: '#/loan/' + l.id })),
   ].sort((a, b) => a.date.localeCompare(b.date))
+
+/** Whole days from today to a yyyy-mm-dd date, in words. */
+export const inDays = (date: string) => {
+  const n = Math.round((new Date(date + 'T00:00').getTime() - new Date(TODAY + 'T00:00').getTime()) / 86_400_000)
+  return n < 0 ? 'Overdue' : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`
+}
 
 export const go = (path: string) => { location.hash = path }
