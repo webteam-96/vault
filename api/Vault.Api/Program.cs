@@ -22,6 +22,7 @@ app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapGet("/", () => "Vault API is running. This address has no pages. Open the apps at http://localhost:5179/ (mobile app) and http://localhost:5179/web.html (web application).");
 app.Run();
 
 public partial class Program;
