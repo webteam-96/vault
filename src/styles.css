@@ -380,3 +380,10 @@ dialog h2 { font-size: 21px; color: var(--ink); margin: 0; }
 [hidden] { display: none !important; }
 
 .welcome .seal { padding: 10px; background: #fff; border-radius: 50%; }
+
+/* Account rows on Home */
+.row > .ico { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; }
+.q0 { background: var(--steel-200); color: var(--ink); }
+.q5 { background: #f9e0da; color: var(--bad); }
+.row.danger b { color: var(--bad); }
+.row > .icon:last-child { color: var(--steel-500); }

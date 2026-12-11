@@ -225,15 +225,19 @@ export function Home() {
         <span><small>You owe</small><b><Count to={sum('borrowed')} /></b></span>
         {waiting > 0 && <em>{waiting} {waiting === 1 ? 'loan is' : 'loans are'} waiting for an answer</em>}
       </a>
-      <h2>Coming up</h2>
+      <div className="headrow"><h2>Coming up</h2><a href="#/reminders">See all</a></div>
       {next.length === 0 ? <p className="empty">No reminders yet. Turn one on when you add an item or record a loan.</p> : (
         <div className="tray">
           {next.map(r => <a className="row" key={r.href} href={r.href}><Icon n="clock" /><span className="grow"><b>{r.label}</b><small>{r.sub}</small></span><span className="end"><b className="soon">{inDays(r.date)}</b><time>{fmt(r.date)}</time></span></a>)}
         </div>
       )}
-      <a className="textlink" href="#/reminders">See all reminders</a>
-      <span className="account"><a className="textlink" href="#/password">Change password</a><button className="textlink" onClick={async () => { await leave(); go('/welcome') }}>Sign out</button></span>
-      <span className="account">{s.partners.length > 0 && <a className="textlink" href="#/partners">Partner firms</a>}<a className="textlink bad" href="#/delete-account">Delete account</a></span>
+      <div className="headrow"><h2>Account</h2></div>
+      <div className="tray">
+        <a className="row" href="#/password"><i className="ico q1"><Icon n="lock" size={20} /></i><span className="grow"><b>Change password</b></span><Icon n="next" /></a>
+        {s.partners.length > 0 && <a className="row" href="#/partners"><i className="ico q4"><Icon n="eye" size={20} /></i><span className="grow"><b>Partner firms</b></span><Icon n="next" /></a>}
+        <button className="row" onClick={async () => { await leave(); go('/welcome') }}><i className="ico q0"><Icon n="signout" size={20} /></i><span className="grow"><b>Sign out</b></span></button>
+        <a className="row danger" href="#/delete-account"><i className="ico q5"><Icon n="trash" size={20} /></i><span className="grow"><b>Delete account</b><small>Removes your vault forever</small></span><Icon n="next" /></a>
+      </div>
     </Screen>
   )
 }

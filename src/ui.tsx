@@ -24,6 +24,8 @@ const P: Record<string, string> = {
   x: 'M6 6l12 12 M18 6L6 18',
   list: 'M4 6h16 M4 12h16 M4 18h16',
   search: 'M11 18a7 7 0 1 0 0-14a7 7 0 0 0 0 14 M16 16l5 5',
+  signout: 'M14 4h5v16h-5 M4 12h11 M11 8l4 4-4 4',
+  trash: 'M5 7h14 M9 7V4h6v3 M7 7l1 13h8l1-13 M10 11v5 M14 11v5',
 }
 export const Icon = ({ n, size = 22 }: { n: string; size?: number }) => (
   <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
