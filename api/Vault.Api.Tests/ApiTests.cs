@@ -515,3 +515,131 @@ public class ItemTests
         Assert.Equal(new[] { "item-access-changed", "item-added", "member-invited" }, actions.Take(3));
     }
 }
+
+public class ItemChangeTests
+{
+    private static object Smart(string title = "LIC term policy", string? reminder = "2027-01-14") => new
+    {
+        tab = "family", kind = "note", @sealed = false, who = "me", members = Array.Empty<object>(), body = "{\"title\":\"" + title + "\"}", reminder,
+    };
+    private static object SealedItem => new
+    {
+        tab = "family", kind = "file", @sealed = true, who = "me", members = Array.Empty<object>(), body = "Y2lwaGVy", wrappedKey = "d3JhcHBlZA==",
+        fileName = "deed.pdf", fileType = "application/pdf", file = "AQIDBAU=",
+    };
+    private static async Task<string> Add(HttpClient c, object item) =>
+        (await (await c.PostAsJsonAsync("/api/items", item)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+    [Fact]
+    public async Task Details_can_be_edited_and_the_file_and_key_are_kept()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var id = await Add(owner, SealedItem);
+
+        var r = await owner.PutAsJsonAsync($"/api/items/{id}", new { tab = "business", body = "bmV3" });
+        Assert.Equal(HttpStatusCode.NoContent, r.StatusCode);
+
+        var item = (await owner.GetFromJsonAsync<JsonElement[]>("/api/items"))!.Single();
+        Assert.Equal("business", item.GetProperty("tab").GetString());
+        Assert.Equal("bmV3", item.GetProperty("body").GetString());
+        Assert.Equal("d3JhcHBlZA==", item.GetProperty("wrappedKey").GetString());
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, await owner.GetByteArrayAsync($"/api/items/{id}/file"));
+    }
+
+    [Fact]
+    public async Task Editing_follows_the_same_rules_as_adding()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var sealedId = await Add(owner, SealedItem);
+        var smartId = await Add(owner, Smart());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync($"/api/items/{sealedId}", new { tab = "family", body = "bmV3", reminder = "2027-01-14" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync($"/api/items/{smartId}", new { tab = "shed", body = "{}" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync($"/api/items/{smartId}", new { tab = "family", body = "" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync($"/api/items/{smartId}", new { tab = "family", body = "{}", reminder = "soon" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync($"/api/items/{smartId}", new { tab = "family", body = "{}", reminder = (string?)null })).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await owner.GetFromJsonAsync<JsonElement[]>("/api/items"))!.Single(i => !i.GetProperty("sealed").GetBoolean()).GetProperty("reminder").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_deleted_item_is_gone_with_its_file()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var id = await Add(owner, SealedItem);
+        var kept = await Add(owner, Smart());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/items/{id}")).StatusCode);
+
+        Assert.Equal(kept, (await owner.GetFromJsonAsync<JsonElement[]>("/api/items"))!.Single().GetProperty("id").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"/api/items/{id}/file")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.DeleteAsync($"/api/items/{id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task One_owner_cannot_edit_or_delete_another_owners_item()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var id = await Add(owner, Smart());
+        var other = await api.Owner("9833344556");
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"/api/items/{id}", new { tab = "family", body = "{}" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"/api/items/{id}")).StatusCode);
+        Assert.Single((await owner.GetFromJsonAsync<JsonElement[]>("/api/items"))!);
+    }
+
+    [Fact]
+    public async Task Edits_and_deletes_are_written_to_the_audit_log()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var id = await Add(owner, Smart());
+        await owner.PutAsJsonAsync($"/api/items/{id}", new { tab = "family", body = "{}" });
+        await owner.DeleteAsync($"/api/items/{id}");
+
+        var actions = (await owner.GetFromJsonAsync<JsonElement[]>("/api/me/audit"))!.Select(e => e.GetProperty("action").GetString()).ToArray();
+        Assert.Equal(new[] { "item-deleted", "item-edited", "item-added" }, actions.Take(3));
+    }
+}
+
+public class PasswordChangeTests
+{
+    private static object Wrapped(string key) => new { salt = "bmV3c2FsdA==", iv = "bmV3aXY=", key };
+
+    [Fact]
+    public async Task Only_the_password_copy_of_the_key_changes()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        var before = await owner.GetFromJsonAsync<JsonElement>("/api/me/keys");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync("/api/me/keys/password", Wrapped("bmV3a2V5"))).StatusCode);
+
+        var after = await owner.GetFromJsonAsync<JsonElement>("/api/me/keys");
+        Assert.Equal("bmV3a2V5", after.GetProperty("password").GetProperty("key").GetString());
+        Assert.Equal(before.GetProperty("recovery").GetRawText(), after.GetProperty("recovery").GetRawText());
+        Assert.Equal(before.GetProperty("identity").GetRawText(), after.GetProperty("identity").GetRawText());
+        Assert.Equal("password-changed", (await owner.GetFromJsonAsync<JsonElement[]>("/api/me/audit"))![0].GetProperty("action").GetString());
+    }
+
+    [Fact]
+    public async Task A_raw_password_or_a_half_filled_copy_is_refused()
+    {
+        using var api = new Api();
+        var owner = await api.Owner();
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync("/api/me/keys/password", new { password = "hunter2" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync("/api/me/keys/password", new { salt = "a", iv = "a" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task It_needs_a_session_and_keys_that_already_exist()
+    {
+        using var api = new Api();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.CreateClient().PutAsJsonAsync("/api/me/keys/password", Wrapped("a2V5"))).StatusCode);
+        var (fresh, _) = await api.SignIn();
+        Assert.Equal(HttpStatusCode.Conflict, (await fresh.PutAsJsonAsync("/api/me/keys/password", Wrapped("a2V5"))).StatusCode);
+    }
+}

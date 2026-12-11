@@ -4,7 +4,8 @@ import { fromBase64, newItemKey, open, seal, shareItemKey, toBase64, unwrapItemK
 import type { Draft, Item, Member, Who } from './store'
 
 const utf8 = (s: string) => new TextEncoder().encode(s)
-type Body = { title: string; type: string; fields: [string, string][] }
+type Body = { title: string; type: string; fields: [string, string][]; raw?: Item['raw'] }
+const bodyOf = (d: Draft) => JSON.stringify({ title: d.title ?? '', type: d.type ?? 'Document', fields: d.fields ?? [], raw: d.raw } satisfies Body)
 
 const need = () => { if (!api.keys) throw new Error('Your vault is locked. Sign in again.'); return api.keys }
 const publicKeys = (members: Member[]) => new Map(members.filter(m => m.publicKey).map(m => [m.id, m.publicKey!]))
@@ -28,7 +29,7 @@ export async function loadVault(): Promise<{ items: Item[]; members: Member[] }>
       const body = JSON.parse(itemKey ? new TextDecoder().decode(await open(itemKey, fromBase64(r.body))) : r.body) as Body
       // Someone who was invited when this was sealed has since joined: give them their copy of the key now.
       if (itemKey && r.members.some(m => !m.hasKey && pk.has(m.id))) await api.setAccess(r.id, r.who, await shares(itemKey, base.members, members))
-      return { ...base, title: body.title, type: body.type, fields: body.fields ?? [] }
+      return { ...base, title: body.title, type: body.type, fields: body.fields ?? [], raw: body.raw }
     } catch {
       return { ...base, title: 'This item could not be opened', type: 'Unreadable', fields: [] }
     }
@@ -40,7 +41,7 @@ export async function saveItem(d: Draft, sealed: boolean, members: Member[]): Pr
   const { vaultKey } = need()
   const who: Who = d.who ?? 'me'
   const picked = who === 'me' ? [] : d.members ?? []
-  const body = JSON.stringify({ title: d.title ?? '', type: d.type ?? 'Document', fields: d.fields ?? [] } satisfies Body)
+  const body = bodyOf(d)
   const file = d.file ? new Uint8Array(await d.file.arrayBuffer()) : undefined
   const common = { tab: d.tab ?? 'family', kind: d.kind ?? 'note', who, fileName: d.file?.name ?? null, fileType: d.file?.type || null }
 
@@ -69,3 +70,13 @@ export async function fileUrl(item: Item): Promise<string> {
   if (item.sealed) bytes = await open(await unwrapItemKey(need().vaultKey, item.wrappedKey!), bytes)
   return URL.createObjectURL(new Blob([bytes as BlobPart], { type: item.fileType || 'application/octet-stream' }))
 }
+
+/** Saves edited details. The file, the item key and who sees it stay as they are. */
+export async function updateItem(item: Item, d: Draft) {
+  const body = item.sealed ? toBase64(await seal(await unwrapItemKey(need().vaultKey, item.wrappedKey!), utf8(bodyOf(d)))) : bodyOf(d)
+  return api.editItem(item.id, { tab: d.tab ?? item.tab, body, reminder: item.sealed ? null : d.reminder ?? null })
+}
+
+// Sealed items are opened on this device, so their names can be searched here; what is inside them is left out.
+export const matches = (i: Item, q: string) =>
+  [i.title, i.type, ...(i.sealed ? [] : i.fields.map(f => f[1]))].join(' ').toLowerCase().includes(q.trim().toLowerCase())

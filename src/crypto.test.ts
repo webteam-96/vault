@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fromBase64, toBase64 } from './crypto'
+import { changePassword } from './crypto'
 import { createKeys, newItemKey, newRecoveryKey, open, openSharedKey, seal, shareItemKey, unlock, unwrapItemKey, wrapItemKey, WrongSecret } from './crypto'
 
 const bytes = (s: string) => new TextEncoder().encode(s)
@@ -101,5 +102,25 @@ describe('upload encoding', () => {
     const back = fromBase64(toBase64(big))
     expect(back.length).toBe(big.length)
     expect(Array.from(back.slice(2_999_000))).toEqual(Array.from(big.slice(2_999_000)))
+  })
+})
+
+describe('changing the password', () => {
+  it('the new password opens the same vault, the old one stops working, the recovery key still works', async () => {
+    const rk = newRecoveryKey()
+    const { vaultKey, bundle } = await createKeys('old password 1', rk)
+    const sealed = await seal(vaultKey, bytes('Locker 214'))
+
+    const next = await changePassword(bundle, 'old password 1', 'password', 'new password 2')
+
+    expect(text(await open((await unlock(next, 'new password 2', 'password')).vaultKey, sealed))).toBe('Locker 214')
+    await expect(unlock(next, 'old password 1', 'password')).rejects.toBeInstanceOf(WrongSecret)
+    expect(text(await open((await unlock(next, rk, 'recovery')).vaultKey, sealed))).toBe('Locker 214')
+    expect(next.identity).toEqual(bundle.identity)
+  })
+
+  it('refuses when the current password is wrong', async () => {
+    const { bundle } = await createKeys('old password 1', newRecoveryKey())
+    await expect(changePassword(bundle, 'not it', 'password', 'new password 2')).rejects.toBeInstanceOf(WrongSecret)
   })
 })

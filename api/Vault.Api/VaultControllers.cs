@@ -8,6 +8,7 @@ namespace Vault.Api;
 
 public record AccessMember(Guid Id, string? WrappedKey);
 public record AccessRequest(string? Who, List<AccessMember>? Members);
+public record EditRequest(string? Tab, string? Body, string? Reminder);
 public record MemberRequest(string? Name, string? Relation, string? Phone);
 public record ItemRequest(string? Tab, string? Kind, bool Sealed, string? Who, List<AccessMember>? Members, string? Body,
     string? WrappedKey, string? Reminder, string? FileName, string? FileType, string? File);
@@ -126,6 +127,34 @@ public class ItemsController(VaultDb db) : OwnerController(db)
         var f = await Db.Items.AsNoTracking().Where(i => i.Id == id && i.OwnerId == UserId).Select(i => new { i.File }).FirstOrDefaultAsync();
         // Always octet-stream: a sealed file is ciphertext, and a smart one must never be run by the browser from our origin.
         return f?.File is null ? NotFound() : File(f.File, "application/octet-stream");
+    }
+
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> Edit(Guid id, EditRequest req)
+    {
+        var item = await Db.Items.FirstOrDefaultAsync(i => i.Id == id && i.OwnerId == UserId);
+        if (item is null) return NotFound();
+        if (req.Tab is not ("family" or "business")) return Problem("Choose Family or Business.", statusCode: 400);
+        if (req.Body is not { Length: > 0 and <= 20_000 }) return Problem("The item has no details, or too many.", statusCode: 400);
+        if (item.Sealed && req.Reminder is not null) return Problem("A sealed item cannot have a reminder, because Vault cannot read it.", statusCode: 400);
+        if (req.Reminder is not null && !DateOnly.TryParseExact(req.Reminder, "yyyy-MM-dd", out _)) return Problem("The reminder date is not valid.", statusCode: 400);
+
+        (item.Tab, item.Body, item.Reminder) = (req.Tab, req.Body, req.Reminder);
+        Db.Audit(UserId, "item-edited");
+        await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id)
+    {
+        // Access rows go with it (cascade), so no family member keeps a key to a deleted item.
+        var item = await Db.Items.FirstOrDefaultAsync(i => i.Id == id && i.OwnerId == UserId);
+        if (item is null) return NotFound();
+        Db.Items.Remove(item);
+        Db.Audit(UserId, "item-deleted");
+        await Db.SaveChangesAsync();
+        return NoContent();
     }
 
     [HttpPut("{id:guid}/access")]

@@ -33,3 +33,7 @@
 - 2026-12-11: Web first, React Native after phase 3. The API and encryption carry over unchanged.
 - 2026-12-11: The session is kept in IndexedDB as non-exportable CryptoKey objects so a reload does not sign out.
   Script on this origin could still use the keys, so XSS hardening (CSP) is required before launch.
+- 2026-12-11: Changing the password re-wraps the same vault key on the device and replaces only that copy on the
+  server. Sealed items, the recovery key and open sessions are untouched. The server cannot verify the new copy.
+- 2026-12-11: Search runs on the device over loaded items: names and types of everything, and the contents of smart
+  items only. The server never searches sealed items because it cannot read them.

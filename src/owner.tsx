@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addDays, fmt, go, names, reminders, rupee, TODAY, useStore, whoText, type Item, type Who } from './store'
 import { Count, Doc, Field, Icon, Otp, Screen, Seal, SealAnim } from './ui'
-import { getKeys, putKeys, requestCode, startSession, verifyCode } from './api'
-import { createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
-import { changeAccess, fileUrl, saveItem } from './vault'
+import { deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, startSession, verifyCode } from './api'
+import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
+import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
 
 const MAX_FILE = 8 * 1024 * 1024
 
@@ -143,6 +143,44 @@ export function Unlock() {
   )
 }
 
+export function Password() {
+  const [using, setUsing] = useState<'password' | 'recovery'>('password')
+  const [secret, setSecret] = useState('')
+  const [pw, setPw] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [done, setDone] = useState(false)
+  const save = async () => {
+    setBusy(true); setErr('')
+    try {
+      // The vault key itself does not change, so sealed items and this device's session are untouched.
+      await putPasswordCopy((await changePassword(await getKeys(), secret, using, pw)).password)
+      setDone(true)
+    } catch (e) {
+      setErr(e instanceof WrongSecret ? (using === 'password' ? 'Your current password is not right.' : 'That recovery key is not right. Check each character.') : (e as Error).message)
+      setBusy(false)
+    }
+  }
+  if (done) return <Screen title="Change password" back="/home" foot={<a className="btn" href="#/home">Back to home</a>}><p className="banner"><Icon n="lock" /><span><b>Your password is changed.</b> Your recovery key is the same as before.</span></p></Screen>
+  return (
+    <Screen title="Change password" back="/home">
+      <form className="stack" onSubmit={e => { e.preventDefault(); save() }}>
+        <Field label={using === 'password' ? 'Current password' : 'Your recovery key'} hint={using === 'recovery' ? 'The 24 characters you wrote down. Dashes and spaces do not matter.' : undefined}>
+          <input key={using} type={using === 'password' ? 'password' : 'text'} autoComplete={using === 'password' ? 'current-password' : 'off'} autoCapitalize="characters" required value={secret} onChange={e => setSecret(e.target.value)} />
+        </Field>
+        <Field label="New password" hint={pw.length > 0 && pw.length < 8 ? 'Too short: use at least 8 characters' : 'At least 8 characters. Vault never sees it and cannot reset it.'}>
+          <input type="password" autoComplete="new-password" required minLength={8} value={pw} onChange={e => setPw(e.target.value)} />
+        </Field>
+        <p role="alert" className="err">{err}</p>
+        <button className="btn" disabled={!secret || pw.length < 8 || busy}>{busy ? 'Changing…' : 'Change password'}</button>
+        <button type="button" className="textlink" onClick={() => { setUsing(using === 'password' ? 'recovery' : 'password'); setSecret(''); setErr('') }}>
+          {using === 'password' ? 'I forgot my password. Use my recovery key' : 'Use my current password instead'}
+        </button>
+      </form>
+    </Screen>
+  )
+}
+
 export function Home() {
   const { s, leave } = useStore()
   const sum = (d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed').reduce((a, l) => a + l.amount, 0)
@@ -172,7 +210,7 @@ export function Home() {
         </div>
       )}
       <a className="textlink" href="#/reminders">See all reminders</a>
-      <button className="textlink quiet" onClick={async () => { await leave(); go('/welcome') }}>Sign out</button>
+      <span className="account"><a className="textlink" href="#/password">Change password</a><button className="textlink" onClick={async () => { await leave(); go('/welcome') }}>Sign out</button></span>
     </Screen>
   )
 }
@@ -182,10 +220,12 @@ export function Vault() {
   const [tab, setTab] = useState<'family' | 'business'>(s.items.find(i => i.id === s.newId)?.tab ?? 'family')
   const fresh = s.newId
   useEffect(() => () => up({ newId: undefined }), []) // the arrival animation plays once
-  const items = s.items.filter(i => i.tab === tab)
+  const [q, setQ] = useState('')
+  const items = q.trim() ? s.items.filter(i => matches(i, q)) : s.items.filter(i => i.tab === tab)
   return (
     <Screen title="My vault" tabs>
-      <div className="tabs" role="tablist">
+      {s.items.length > 0 && <input className="search" type="search" placeholder="Search your vault" aria-label="Search your vault" value={q} onChange={e => setQ(e.target.value)} />}
+      <div className="tabs" role="tablist" hidden={!!q.trim()}>
         {(['family', 'business'] as const).map(t => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
             {t === 'family' ? 'Family' : 'Business'}
@@ -193,7 +233,7 @@ export function Vault() {
           </button>
         ))}
       </div>
-      {items.length === 0 ? <p className="empty">Nothing in your {tab} vault yet. Tap the plus button to add the first item.</p> : (
+      {items.length === 0 ? <p className="empty">{q.trim() ? `Nothing matches “${q.trim()}”. Search looks at names and types, and inside smart items only.` : `Nothing in your ${tab} vault yet. Tap the plus button to add the first item.`}</p> : (
         <div className="tray">
           {items.map(i => (
             <motion.a layout className="row" key={i.id} href={'#/item/' + i.id}
@@ -226,13 +266,36 @@ function FileView({ item }: { item: Item }) {
 }
 
 export function ItemDetail({ id, readOnly }: { id: string; readOnly?: boolean }) {
-  const { s, up } = useStore()
+  const { s, up, refresh } = useStore()
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
   const i = s.items.find(x => x.id === id)
   const back = readOnly ? (s.claim.stage === 'released' ? '/f/released' : '/f/home') : '/vault'
   if (!i) return <Screen title="Item" back={back}><p className="empty">This item is not in the vault.</p></Screen>
   return (
     <Screen title={i.title} back={back}
-      foot={!readOnly && <button className="btn ghost" onClick={() => { up({ draft: { editId: i.id, who: i.who, members: i.members } }); go('/who') }}>Change who sees it</button>}>
+      foot={!readOnly && (asking ? (
+        <div role="alertdialog" aria-labelledby="del-q" className="stack">
+          <p id="del-q"><b>Delete {i.title} forever?</b> It cannot be brought back{i.members.length ? ', and the family members you chose will never receive it' : ''}.</p>
+          <p role="alert" className="err">{err}</p>
+          <div className="pair">
+            <button className="btn ghost" autoFocus disabled={busy} onClick={() => setAsking(false)}>Keep it</button>
+            <button className="btn danger" disabled={busy} onClick={async () => {
+              setBusy(true); setErr('')
+              try { await deleteItem(i.id); go('/vault'); await refresh() } catch (e) { setErr((e as Error).message); setBusy(false) }
+            }}>{busy ? 'Deleting…' : 'Delete forever'}</button>
+          </div>
+        </div>
+      ) : (
+        <div className="stack">
+          <div className="pair">
+            <button className="btn ghost" onClick={() => { up({ draft: { ...i, editId: i.id, editing: true } }); go('/details') }}>Edit details</button>
+            <button className="btn ghost" onClick={() => { up({ draft: { editId: i.id, who: i.who, members: i.members } }); go('/who') }}>Who sees it</button>
+          </div>
+          <button className="textlink bad" onClick={() => setAsking(true)}>Delete this item</button>
+        </div>
+      ))}>
       {i.hasFile ? <FileView item={i} /> : <div className="preview"><Doc big sealed={i.sealed} /></div>}
       <p className={'kindline' + (i.sealed ? ' sealed' : '')}>
         <Icon n={i.sealed ? 'lock' : 'eye'} size={18} />
@@ -296,28 +359,38 @@ export function Photo() {
 
 const TYPES = ['Insurance policy', 'Property paper', 'Bank or investment', 'Identity document', 'Agreement', 'Bill or receipt', 'Other']
 export function Details() {
-  const { s, up } = useStore()
+  const { s, up, refresh } = useStore()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
   const d = s.draft
   const kind = d.kind ?? 'note'
   const url = useObjectUrl(d.file?.type.startsWith('image/') ? d.file : undefined)
   const [tab, setTab] = useState(d.tab ?? 'family')
   const [title, setTitle] = useState(d.title ?? '')
   const [type, setType] = useState(d.type && d.type !== 'Note' ? d.type : TYPES[0])
-  const [date, setDate] = useState(d.reminder ?? '')
-  const [amount, setAmount] = useState('')
-  const [note, setNote] = useState('')
-  const [remind, setRemind] = useState(true)
-  const next = () => {
+  const field = (name: string) => d.fields?.find(f => f[0] === name)?.[1] ?? ''
+  // Items saved before `raw` existed fall back to what can be read from their fields.
+  const [date, setDate] = useState(d.raw?.date ?? d.reminder ?? '')
+  const [amount, setAmount] = useState(d.raw?.amount ?? field('Amount').replace(/\D/g, ''))
+  const [note, setNote] = useState(d.raw?.note ?? (field('Note') || field('Notes')))
+  const [remind, setRemind] = useState(d.editing ? !!d.reminder : true)
+  const next = async () => {
     const fields: [string, string][] = []
     if (date) fields.push(['Renewal or due date', fmt(date)])
     if (amount) fields.push(['Amount', rupee(Number(amount))])
     if (note.trim()) fields.push([kind === 'note' ? 'Note' : 'Notes', note.trim()])
-    up({ draft: { ...d, kind, tab, title: title.trim(), type: kind === 'note' ? 'Note' : type, reminder: kind !== 'note' && remind && date ? date : undefined, fields } })
-    go('/who')
+    const draft = { ...d, kind, tab, title: title.trim(), type: kind === 'note' ? 'Note' : type, reminder: kind !== 'note' && !d.sealed && remind && date ? date : undefined, fields, raw: { date, amount, note: note.trim() } }
+    if (!d.editing) { up({ draft }); return go('/who') }
+    setBusy(true); setErr('')
+    try {
+      await updateItem(s.items.find(i => i.id === d.editId)!, draft)
+      await refresh()
+      go('/item/' + d.editId)
+    } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
   return (
-    <Screen title="Check the details" back="/add" foot={<button className="btn" disabled={!title.trim() || (kind === 'note' && !note.trim())} onClick={next}>Continue</button>}>
-      {kind !== 'note' && <div className="preview">{url ? <img src={url} alt="" /> : <Doc big />}</div>}
+    <Screen title={d.editing ? 'Edit details' : 'Check the details'} back={d.editing ? '/item/' + d.editId : '/add'} foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={busy || !title.trim() || (kind === 'note' && !note.trim())} onClick={next}>{busy ? 'Saving…' : d.editing ? 'Save' : 'Continue'}</button></>}>
+      {kind !== 'note' && !d.editing && <div className="preview">{url ? <img src={url} alt="" /> : <Doc big />}</div>}
       <p>{kind === 'note' ? 'Write what your family will need to know.' : 'Add the details you will want to find later.'}</p>
       <Field label={kind === 'note' ? 'Title' : 'Name'}><input value={title} onChange={e => setTitle(e.target.value)} maxLength={80} autoComplete="off" /></Field>
       {kind !== 'note' && <>
@@ -331,7 +404,7 @@ export function Details() {
           {(['family', 'business'] as const).map(t => <label key={t}><input type="radio" name="tab" checked={tab === t} onChange={() => setTab(t)} />{t === 'family' ? 'Family' : 'Business'}</label>)}
         </div>
       </fieldset>
-      {kind !== 'note' && date && (
+      {kind !== 'note' && date && !d.sealed && (
         <label className="switchline">
           <span><b>Renewal reminder</b><small>{remind ? `We will remind you on ${fmt(addDays(date, -14))}, 14 days before.` : 'Off'}</small></span>
           <input type="checkbox" role="switch" checked={remind} onChange={e => setRemind(e.target.checked)} />

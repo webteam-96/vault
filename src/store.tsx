@@ -11,6 +11,8 @@ export type Item = {
   id: string; title: string; type: string; kind: Kind; tab: 'family' | 'business'
   sealed: boolean; who: Who; members: string[]; reminder?: string; fields: [string, string][]
   wrappedKey?: string; hasFile?: boolean; fileName?: string; fileType?: string
+  /** What the owner typed, kept so the details can be edited later. */
+  raw?: { date: string; amount: string; note: string }
 }
 export type Member = { id: string; name: string; relation: string; phone: string; joined: boolean; publicKey?: JsonWebKey }
 export type Loan = {
@@ -23,7 +25,7 @@ export type Claim = {
   stage: Stage; approvals: string[]; agreed: number; paused: boolean
   cert: 'pending' | 'verified' | 'more'; releaseOn?: string
 }
-export type Draft = Partial<Item> & { editId?: string; file?: File }
+export type Draft = Partial<Item> & { editId?: string; editing?: boolean; file?: File }
 export type State = {
   items: Item[]; members: Member[]; loans: Loan[]
   release: { days: number; trusted: string[] }

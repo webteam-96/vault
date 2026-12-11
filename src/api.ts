@@ -1,4 +1,4 @@
-import type { KeyBundle, Keys } from './crypto'
+import type { KeyBundle, Keys, Wrapped } from './crypto'
 
 // The session (token and unlocked keys) is kept in IndexedDB so a reload does not sign the owner out.
 // The keys are stored as non-exportable CryptoKey objects: this origin can use them, nothing can read them out.
@@ -86,3 +86,6 @@ export const getItems = () => call<ApiItem[]>('GET', '/items')
 export const addItem = (item: NewItem) => call<{ id: string }>('POST', '/items', item)
 export const setAccess = (id: string, who: string, members: ApiAccess[]) => call<void>('PUT', `/items/${id}/access`, { who, members })
 export const getFile = async (id: string) => new Uint8Array(await (await send('GET', `/items/${id}/file`)).arrayBuffer())
+export const editItem = (id: string, e: { tab: string; body: string; reminder: string | null }) => call<void>('PUT', `/items/${id}`, e)
+export const deleteItem = (id: string) => call<void>('DELETE', `/items/${id}`)
+export const putPasswordCopy = (w: Wrapped) => call<void>('PUT', '/me/keys/password', w)

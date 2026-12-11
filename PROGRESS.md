@@ -17,9 +17,13 @@
   smart PDF with reminder, reload stays signed in, sealed photo opens, member joins and gets key copy, access change,
   sign-out gate. Sweep: 34 routes x 3 widths, 0 issues, 0 console errors.
 
+- [x] Phase 3 leftovers: edit details, delete an item (with confirm), search the vault, change password
+  (current password or recovery key). 15/15 web tests, 50/50 API tests. Verified in Chrome at 390x700 and 1440x900.
+- [x] Two separate links: mobile app (/) and web application (/web.html). README with run steps.
+
 ## Not done
-- Phase 3 leftovers: edit or delete an item, search, release settings saved to the account, family member's own
-  view of items shared "now", change password, delete account.
+- Phase 3 still open: release settings saved to the account, a family member's own view of items shared
+  "now", delete account.
 - Phases 4 to 6: loans API and borrower page, death claim and reviewer, release, partner. Those screens still run on
   demo data (loans start empty for a signed-in owner and are not saved).
 - The server keeps a member's wrapped key but no endpoint hands it out yet; that is the phase 5 release step.

@@ -116,6 +116,30 @@ public class MeController(VaultDb db) : ControllerBase
     public async Task<IActionResult> Audit() =>
         Ok(await db.AuditEntries.AsNoTracking().Where(a => a.UserId == UserId).OrderByDescending(a => a.Id).Select(a => new { action = a.Action, at = a.At }).ToListAsync());
 
+    // Changing the password re-wraps the same vault key on the device; only that one copy is replaced here.
+    // ponytail: the server cannot check that the new copy wraps the right key. A wrong one locks the password path
+    // only; the recovery key still opens the vault.
+    [HttpPut("keys/password")]
+    public async Task<IActionResult> PutPasswordCopy([FromBody] JsonElement wrapped)
+    {
+        var ok = wrapped.ValueKind == JsonValueKind.Object && new[] { "salt", "iv", "key" }.All(p =>
+            wrapped.TryGetProperty(p, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 and <= 200 });
+        if (!ok) return Problem("That is not a wrapped key.", statusCode: 400);
+
+        var u = await db.Users.FirstAsync(x => x.Id == UserId);
+        if (u.KeyBundle is null) return Problem("Set up your keys first.", statusCode: 409);
+
+        var bundle = System.Text.Json.Nodes.JsonNode.Parse(u.KeyBundle)!.AsObject();
+        bundle["password"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["salt"] = wrapped.GetProperty("salt").GetString(), ["iv"] = wrapped.GetProperty("iv").GetString(), ["key"] = wrapped.GetProperty("key").GetString(),
+        };
+        u.KeyBundle = bundle.ToJsonString();
+        db.Audit(u.Id, "password-changed");
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
     // The server cannot read the keys, but it can refuse anything that is plainly not wrapped keys (such as a raw password
     // or the private half of the identity key).
     private static bool LooksLikeKeyBundle(JsonElement b)

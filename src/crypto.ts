@@ -77,6 +77,19 @@ export async function createKeys(password: string, recoveryKey: string): Promise
   return { vaultKey, privateKey, bundle }
 }
 
+/** Proves the current password (or recovery key) by unlocking with it, then wraps the same vault key under the new password. */
+export async function changePassword(bundle: KeyBundle, secret: string, using: 'password' | 'recovery', newPassword: string): Promise<KeyBundle> {
+  const w = bundle[using]
+  const kek = await wrappingKey(using === 'recovery' ? normalize(secret) : secret, unb64(w.salt), bundle.iterations)
+  let raw: CryptoKey
+  try {
+    raw = await crypto.subtle.unwrapKey('raw', unb64(w.key), kek, { name: GCM, iv: unb64(w.iv) }, GCM, true, VAULT_USES)
+  } catch {
+    throw new WrongSecret()
+  }
+  return { ...bundle, password: await wrap(raw, newPassword) }
+}
+
 // Every sealed item has its own key. The owner's vault key wraps it; a copy can be wrapped for each chosen family member.
 export const newItemKey = () => crypto.subtle.generateKey({ name: GCM, length: 256 }, true, ['encrypt', 'decrypt'])
 
