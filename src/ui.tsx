@@ -226,3 +226,14 @@ export const Tick = () => (
 export const Field = ({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) => (
   <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
 )
+
+/** Light or dark. The choice is kept on this device; main.tsx applies it before the first paint. */
+export function DarkSwitch() {
+  const [dark, setDark] = useState(document.documentElement.dataset.theme === 'dark')
+  return <input type="checkbox" role="switch" aria-label="Dark mode" checked={dark} onChange={e => {
+    const t = e.target.checked ? 'dark' : 'light'
+    document.documentElement.dataset.theme = t
+    localStorage.setItem('theme', t)
+    setDark(e.target.checked)
+  }} />
+}

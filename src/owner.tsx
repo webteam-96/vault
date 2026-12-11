@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addDays, fmt, go, inDays, names, reminders, rupee, TODAY, useStore, whoText, type Item, type Who } from './store'
-import { Count, Doc, Field, Icon, Otp, Screen, Seal, SealAnim, Tile } from './ui'
+import { Count, DarkSwitch, Doc, Field, Icon, Otp, Screen, Seal, SealAnim, Tile } from './ui'
 import { answerPartner, deleteAccount, deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, requestDeleteCode, startSession, verifyCode } from './api'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
@@ -197,7 +197,6 @@ export function Home() {
   const sum = (d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed' && !l.repaid).reduce((a, l) => a + l.amount, 0)
   const next = reminders(s).slice(0, 3)
   const waiting = s.loans.filter(l => l.status === 'waiting' && !l.repaid).length
-  const shelf = s.items.slice(0, 6)
   return (
     <Screen tabs>
       <div className="hero">
@@ -207,29 +206,18 @@ export function Home() {
         </div>
         <a className="findbar" href="#/vault"><Icon n="search" size={20} />Search your vault</a>
       </div>
+      <div className="papers">
+        {s.items.length > 2 && <i />}{s.items.length > 1 && <i />}
+        {s.items.length === 0
+          ? <a className="paper1" href="#/add"><span><span><b>Your vault is empty</b><small>Start with the one paper your family would look for first.</small></span><Tile kind="file" /></span></a>
+          : <a className="paper1" href={'#/item/' + s.items[0].id}>
+              <span><span><b>{s.items[0].title}</b><small>{s.items[0].type}{s.items[0].reminder ? ', renews ' + fmt(s.items[0].reminder) : ''}</small></span><Tile kind={s.items[0].kind} sealed={s.items[0].sealed} /></span>
+              <span><span className={'badge ' + (s.items[0].sealed ? 'sealed' : 'smart')}><Icon n={s.items[0].sealed ? 'lock' : 'check'} size={14} />{s.items[0].sealed ? 'Sealed' : 'Saved'}</span><small>1 of {s.items.length}</small></span>
+            </a>}
+      </div>
       {s.alert && <a className="banner bad" href="#/alert"><Icon n="alert" /><span><b>Your death has been reported.</b> See who reported it and cancel it.</span></a>}
       {s.family.length > 0 && <a className="banner" href="#/f/home"><Icon n="family" /><span><b>Shared with you.</b> See what {s.family.map(f => f.ownerName).join(' and ')} shared with you.</span></a>}
       {s.partners.some(p => p.status === 'invited') && <a className="banner" href="#/partners"><Icon n="eye" /><span><b>{s.partners.find(p => p.status === 'invited')!.firm} asked to see your status.</b> Allow or decline.</span></a>}
-      {s.items.length === 0 && <a className="banner" href="#/add"><Icon n="plus" /><span><b>Your vault is empty.</b> Start with the one paper your family would look for first.</span></a>}
-      <nav className="quick" aria-label="Shortcuts">
-        <a href="#/add"><i className="q1"><Icon n="plus" /></i>Add a paper</a>
-        <a href="#/loans"><i className="q2"><Icon n="loans" /></i>Loans</a>
-        <a href="#/family"><i className="q3"><Icon n="family" /></i>Family</a>
-        <a href="#/reminders"><i className="q4"><Icon n="clock" /></i>Reminders</a>
-      </nav>
-      {s.items.length > 0 && <>
-        <div className="headrow"><h2>My documents</h2><a href="#/vault">See all {s.items.length}</a></div>
-        <div className="cards">
-          {shelf.map(i => (
-            <a className="card" key={i.id} href={'#/item/' + i.id}>
-              <Tile kind={i.kind} sealed={i.sealed} />
-              <b>{i.title}</b>
-              <small>{i.type}</small>
-              <span className={'badge ' + (i.sealed ? 'sealed' : 'smart')}><Icon n={i.sealed ? 'lock' : 'check'} size={14} />{i.sealed ? 'Sealed' : 'Saved'}</span>
-            </a>
-          ))}
-        </div>
-      </>}
       <div className="headrow"><h2>Money</h2><a href="#/loans">Loan tracker</a></div>
       <a className="ledger" href="#/loans">
         <span><small>You have lent</small><b><Count to={sum('lent')} /></b></span>
@@ -246,6 +234,7 @@ export function Home() {
       <div className="tray">
         <a className="row" href="#/password"><i className="ico q1"><Icon n="lock" size={20} /></i><span className="grow"><b>Change password</b></span><Icon n="next" /></a>
         {s.partners.length > 0 && <a className="row" href="#/partners"><i className="ico q4"><Icon n="eye" size={20} /></i><span className="grow"><b>Partner firms</b></span><Icon n="next" /></a>}
+        <label className="row"><i className="ico q4"><Icon n="eye" size={20} /></i><span className="grow"><b>Dark mode</b></span><DarkSwitch /></label>
         <button className="row" onClick={async () => { await leave(); go('/welcome') }}><i className="ico q0"><Icon n="signout" size={20} /></i><span className="grow"><b>Sign out</b></span></button>
         <a className="row danger" href="#/delete-account"><i className="ico q5"><Icon n="trash" size={20} /></i><span className="grow"><b>Delete account</b><small>Removes your vault forever</small></span><Icon n="next" /></a>
       </div>

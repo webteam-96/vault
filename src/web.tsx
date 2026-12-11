@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { day, fmt } from './store'
 import * as api from './api'
-import { Field, Icon, Otp } from './ui'
+import { DarkSwitch, Field, Icon, Otp } from './ui'
 
 const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
 type Me = { phone: string; isReviewer: boolean; partnerFirm: string | null }
@@ -130,7 +130,7 @@ function Shell({ title = 'Vault review', me, onOut, children }: { title?: string
     <div className="web">
       <header className="webbar">
         <b>{title}</b>
-        {me && <span>Signed in as +91 {me.phone} <button className="btn ghost small" onClick={onOut}>Sign out</button></span>}
+        <span><label className="themesw">Dark mode <DarkSwitch /></label>{me && <>Signed in as +91 {me.phone} <button className="btn ghost small" onClick={onOut}>Sign out</button></>}</span>
       </header>
       <main>{children}</main>
     </div>

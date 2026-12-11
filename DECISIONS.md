@@ -60,3 +60,5 @@
   and record it again.
 
 - 2026-12-11 — Design: moved to a calm dark theme after the user pointed to the Fold app (near-black ground, hairline cards, off-white primary button, colour only for meaning). Earlier light blue (DigiLocker-like) and steel-cupboard passes were rejected by the user. Papers, the recovery key and the death certificate stay white on purpose.
+
+- 2026-12-11 — Design: the user picked "Design C: Wine" from four side-by-side samples (burgundy and rose gold, DM Serif Display + DM Sans, newest paper on a stack over a wine header) and asked for a light and dark switch. The dark-only Fold-style pass was rejected. Theme is a data-theme attribute on <html>, saved in localStorage, defaulting to the system setting. Home shortcut tiles were removed to match the chosen sample; the tab bar and bell cover the same places.
