@@ -6,7 +6,7 @@ const sum = (s: State, d: string) => s.loans.filter(l => l.dir === d && l.status
 const patch = (s: State, id: string, p: (l: Loan) => Partial<Loan>) => ({ loans: s.loans.map(l => (l.id === id ? { ...l, ...p(l) } : l)) })
 
 export function Loans() {
-  const { s } = useStore()
+  const { s, signedIn } = useStore()
   return (
     <Screen title="Loan tracker" tabs foot={<a className="btn" href="#/loan-new">Record a loan</a>}>
       <div className="ledger">
@@ -14,6 +14,7 @@ export function Loans() {
         <span><small>You owe</small><b>{rupee(sum(s, 'borrowed'))}</b></span>
       </div>
       <p className="hint">Disputed loans are not counted in these totals.</p>
+      {signedIn && <p className="banner"><Icon n="alert" /><span><b>Loans are not saved yet.</b> Anything you record here is lost when you close the app.</span></p>}
       {s.loans.length === 0 ? <p className="empty">No loans yet. Record one and the other person confirms it from a link.</p> : (
         <div className="tray">
           {s.loans.map(l => (

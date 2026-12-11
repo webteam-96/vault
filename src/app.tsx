@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { useStore } from './store'
-import { Icon, Seal } from './ui'
+import { Icon, Screen, Seal } from './ui'
+import { restoreSession } from './api'
 import * as O from './owner'
 import * as L from './loans'
 import * as F from './family'
@@ -51,6 +52,7 @@ const ROUTES: Route[] = [
 ]
 const ROLES: Role[] = ['Owner', 'Borrower', 'Family member', 'Vault reviewer', 'Partner']
 
+const OPEN = ['/welcome', '/signup', '/secure', '/unlock'] // owner screens that work before sign-in
 const read = () => location.hash.slice(1) || '/welcome'
 
 function Controls() {
@@ -73,6 +75,9 @@ function Controls() {
 export function App() {
   const [h, setH] = useState(read)
   const [open, setOpen] = useState(false)
+  const [boot, setBoot] = useState(true)
+  const { s, signedIn, refresh } = useStore()
+  useEffect(() => { restoreSession().then(ok => (ok ? refresh() : undefined)).catch(() => {}).finally(() => setBoot(false)) }, [])
   useEffect(() => {
     const f = () => { setH(read()); setOpen(false) }
     addEventListener('hashchange', f)
@@ -86,7 +91,13 @@ export function App() {
   const view = (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div key={h} className="view" initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.22, ease: 'easeOut' }}>
-        {r.el(param)}
+        {boot ? <Screen title="Vault"><p className="empty">Opening your vault…</p></Screen>
+          : r.role === 'Owner' && !OPEN.includes(r.path) && !signedIn
+            ? <Screen title="Sign in first" foot={<a className="btn" href="#/signup">Sign in or sign up</a>}><p>Your vault opens only for you. Sign in with your mobile number to see {r.title.toLowerCase()}.</p></Screen>
+            // These screens show the latest loan; a new owner has none yet.
+            : s.loans.length === 0 && (r.path === '/loan-sent' || r.path.startsWith('/b/'))
+              ? <Screen title="No loan yet" foot={<a className="btn" href="#/loan-new">Record a loan</a>}><p>This screen shows the latest loan. Record one first.</p></Screen>
+              : r.el(param)}
       </motion.div>
     </AnimatePresence>
   )
@@ -98,6 +109,7 @@ export function App() {
           <div className="brand"><Seal size={28} /><b>Vault</b><span>prototype</span>
             <button className="close" onClick={() => setOpen(false)} aria-label="Close screen list"><Icon n="x" /></button>
           </div>
+          <p className="navnote">The owner's vault and family list are real and saved. Loans, claims, the reviewer and the partner screens still run on demo data.</p>
           {ROLES.map(role => (
             <section key={role}>
               <h2>{role}</h2>

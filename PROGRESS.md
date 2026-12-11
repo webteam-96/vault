@@ -10,20 +10,24 @@
 - [x] Phase 2, screens 2 and 3 plus a new Unlock screen use the real API and encryption. Verified in Chrome: new sign-up,
   wrong code, key setup (1.6 s), unlock by password, wrong password, unlock by recovery key, no-session refusal.
 
-## Not done in phase 2
-- React Native mobile app: not started. The web app is still the only client.
-- No SMS provider: in development the code is shown on screen; outside development sign-up returns 503 on purpose.
-- PostgreSQL: not installed on this machine, so the API uses a SQLite file. No migrations yet (EnsureCreated).
-- Session and vault key live in memory; a page reload signs the owner out.
-- Screens 4 to 33 still run on in-memory demo data.
-- Change password, sign out, and delete account do not exist yet.
+- [x] Phase 2, lasting sign-in (IndexedDB, non-exportable keys) and sign out. Identity key pair per user.
+- [x] Phase 3 core, real vault: per-item keys, items API (sealed body and file stored as ciphertext, 8 MB cap),
+  family members API, change who sees an item, key copy wrapped for each chosen member (made when they join).
+  13/13 web tests, 42/42 API tests. Verified in Chrome at 390x700 and 1440x900: sign-up, invite, sealed photo,
+  smart PDF with reminder, reload stays signed in, sealed photo opens, member joins and gets key copy, access change,
+  sign-out gate. Sweep: 34 routes x 3 widths, 0 issues, 0 console errors.
 
-## Known gaps carried from phase 1
-- Animations checked as still frames only; not reviewed on a real phone. Haptics and reduced motion untested.
-- Not built: dark theme, swipe between vault tabs, per-tab scroll memory. File-upload paths not click-tested.
-
-## Next
-- Phase 3, vault: items API and sealed upload. Blocked on one PRD question: how a family opens a sealed item after release.
+## Not done
+- Phase 3 leftovers: edit or delete an item, search, release settings saved to the account, family member's own
+  view of items shared "now", change password, delete account.
+- Phases 4 to 6: loans API and borrower page, death claim and reviewer, release, partner. Those screens still run on
+  demo data (loans start empty for a signed-in owner and are not saved).
+- The server keeps a member's wrapped key but no endpoint hands it out yet; that is the phase 5 release step.
+- React Native mobile app: not started (decision: web first).
+- No SMS provider: the code is shown on screen in development; invites send no message.
+- SQLite with EnsureCreated, no migrations: a schema change needs a fresh database file. PostgreSQL not installed.
+- Files are stored in the database row; move to object storage before launch.
+- Animations seen as still frames only; not checked on a real phone. Camera capture not tested on a phone.
 
 ## Run
 - API: `cd api/Vault.Api && dotnet run` (http://localhost:5052). Tests: `cd api && dotnet test`.

@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { motion } from 'motion/react'
-import { addDays, FAMILY_ME, fmt, go, names, OWNER, TODAY, useStore, type Member, type Stage } from './store'
+import { addDays, FAMILY_ME, fmt, go, names, OWNER, TODAY, useStore, type Stage } from './store'
+import { inviteMember } from './api'
 import { Doc, Field, Hold, Icon, Screen, Seal } from './ui'
 
 // Owner side
 
 export function Family() {
-  const { s } = useStore()
+  const { s, signedIn } = useStore()
   const count = (id: string, who: string) => s.items.filter(i => i.who === who && i.members.includes(id)).length
   return (
     <Screen title="Family members" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}>
+      {s.members.length === 0 && <p className="empty">No one yet. Add the people who should see your papers, now or after your death.</p>}
       <div className="tray">
         {s.members.map(m => (
           <div className="row" key={m.id}>
@@ -21,7 +23,7 @@ export function Family() {
       <h2>Release settings</h2>
       <a className="tray row" href="#/release">
         <Icon n="clock" />
-        <span className="grow"><b>{s.release.days}-day waiting period</b><small>{s.release.trusted.length ? `Trusted: ${names(s, s.release.trusted)}. 2 must agree.` : 'No trusted people picked yet'}</small></span>
+        <span className="grow"><b>{s.release.days}-day waiting period</b><small>{signedIn ? 'Not saved to your account yet. ' : ''}{s.release.trusted.length ? `Trusted: ${names(s, s.release.trusted)}. 2 must agree.` : 'No trusted people picked yet'}</small></span>
         <Icon n="next" />
       </a>
     </Screen>
@@ -29,24 +31,29 @@ export function Family() {
 }
 
 export function Invite() {
-  const { up } = useStore()
+  const { refresh } = useStore()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
   return (
-    <Screen title="Invite a family member" back="/family" foot={<button className="btn" form="invite">Send invite</button>}>
-      <form id="invite" className="stack" onSubmit={e => {
+    <Screen title="Invite a family member" back="/family" foot={<><p role="alert" className="err">{err}</p><button className="btn" form="invite" disabled={busy}>{busy ? 'Adding…' : 'Add to my family'}</button></>}>
+      <form id="invite" className="stack" onSubmit={async e => {
         e.preventDefault()
         const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
-        const m: Member = { id: 'm' + Date.now(), name: f.name, relation: f.relation, phone: f.phone, joined: false }
-        up(s => ({ members: [...s.members, m] }))
-        go('/family')
+        setBusy(true); setErr('')
+        try {
+          await inviteMember({ name: f.name, relation: f.relation, phone: f.phone })
+          await refresh()
+          go('/family')
+        } catch (x) { setErr((x as Error).message); setBusy(false) }
       }}>
-        <Field label="Name"><input name="name" required autoComplete="off" /></Field>
+        <Field label="Name"><input name="name" required maxLength={80} autoComplete="off" /></Field>
         <Field label="Relationship">
           <select name="relation" required defaultValue="">
             <option value="" disabled>Choose one</option>
             {['Wife', 'Husband', 'Son', 'Daughter', 'Mother', 'Father', 'Brother', 'Sister', 'Other'].map(r => <option key={r}>{r}</option>)}
           </select>
         </Field>
-        <Field label="Mobile number" hint="We send the invite here. They see nothing until you share an item with them.">
+        <Field label="Mobile number" hint="Vault does not send invite messages yet. Ask them to sign up with this number; they see nothing until you share an item with them.">
           <input name="phone" type="tel" inputMode="numeric" required pattern="[6-9][0-9]{9}" maxLength={10} title="A 10-digit Indian mobile number" />
         </Field>
       </form>

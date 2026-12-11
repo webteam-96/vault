@@ -1,15 +1,49 @@
-import type { KeyBundle } from './crypto'
+import type { KeyBundle, Keys } from './crypto'
 
-// The session lives in memory only: closing or reloading the page signs the owner out and forgets the vault key.
+// The session (token and unlocked keys) is kept in IndexedDB so a reload does not sign the owner out.
+// The keys are stored as non-exportable CryptoKey objects: this origin can use them, nothing can read them out.
+type Session = Keys & { token: string }
 let token = ''
-export const session: { vaultKey?: CryptoKey } = {}
+export let keys: Keys | undefined
+
+const kv = <T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+  const open = indexedDB.open('vault', 1)
+  open.onupgradeneeded = () => open.result.createObjectStore('kv')
+  open.onerror = () => reject(open.error)
+  open.onsuccess = () => {
+    const r = run(open.result.transaction('kv', mode).objectStore('kv'))
+    r.onsuccess = () => resolve(r.result)
+    r.onerror = () => reject(r.error)
+  }
+})
+
+export async function startSession(k: Keys) {
+  keys = k
+  await kv('readwrite', s => s.put({ token, ...k } satisfies Session, 'session')).catch(() => {}) // private mode: stay signed in for this page only
+}
+export async function restoreSession(): Promise<boolean> {
+  const saved = await kv<Session | undefined>('readonly', s => s.get('session')).catch(() => undefined)
+  if (!saved) return false
+  token = saved.token
+  keys = { vaultKey: saved.vaultKey, privateKey: saved.privateKey }
+  return true
+}
+async function forget() {
+  token = ''
+  keys = undefined
+  await kv('readwrite', s => s.delete('session')).catch(() => {})
+}
+export async function signOut() {
+  await call('DELETE', '/auth/session').catch(() => {}) // even if the server cannot be reached, this device forgets
+  await forget()
+}
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public triesLeft?: number) { super(message) }
 }
 const UNREACHABLE = 'Cannot reach Vault. Check your connection and try again.'
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function send(method: string, path: string, body?: unknown) {
   let r: Response
   try {
     r = await fetch('/api' + path, {
@@ -18,12 +52,14 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
       body: body ? JSON.stringify(body) : undefined,
     })
   } catch { throw new ApiError(0, UNREACHABLE) }
-  if (r.status === 204) return undefined as T
+  if (r.ok) return r
   const data = await r.json().catch(() => null)
-  if (!r.ok) {
-    throw new ApiError(r.status, data?.error ?? data?.detail ?? (r.status === 401 ? 'Your session has ended. Sign in again.' : r.status >= 500 ? UNREACHABLE : 'Something went wrong. Try again.'), data?.triesLeft)
-  }
-  return data as T
+  if (r.status === 401) await forget()
+  throw new ApiError(r.status, data?.error ?? data?.detail ?? (r.status === 401 ? 'Your session has ended. Sign in again.' : r.status >= 500 ? UNREACHABLE : 'Something went wrong. Try again.'), data?.triesLeft)
+}
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const r = await send(method, path, body)
+  return (r.status === 204 ? undefined : await r.json()) as T
 }
 
 export const requestCode = (phone: string) => call<{ devCode?: string }>('POST', '/auth/otp', { phone })
@@ -34,3 +70,19 @@ export const verifyCode = async (phone: string, code: string) => {
 }
 export const putKeys = (bundle: KeyBundle) => call<void>('PUT', '/me/keys', bundle)
 export const getKeys = () => call<KeyBundle>('GET', '/me/keys')
+
+export type ApiMember = { id: string; name: string; relation: string; phone: string; joined: boolean; publicKey: JsonWebKey | null }
+export type ApiAccess = { id: string; wrappedKey?: string | null }
+export type ApiItem = {
+  id: string; tab: 'family' | 'business'; kind: 'photo' | 'file' | 'note'; sealed: boolean; who: 'me' | 'now' | 'after'
+  body: string; wrappedKey: string | null; reminder: string | null; fileName: string | null; fileType: string | null
+  hasFile: boolean; members: { id: string; hasKey: boolean }[]
+}
+export type NewItem = Omit<ApiItem, 'id' | 'hasFile' | 'members'> & { members: ApiAccess[]; file: string | null }
+
+export const getMembers = () => call<ApiMember[]>('GET', '/members')
+export const inviteMember = (m: { name: string; relation: string; phone: string }) => call<{ id: string }>('POST', '/members', m)
+export const getItems = () => call<ApiItem[]>('GET', '/items')
+export const addItem = (item: NewItem) => call<{ id: string }>('POST', '/items', item)
+export const setAccess = (id: string, who: string, members: ApiAccess[]) => call<void>('PUT', `/items/${id}/access`, { who, members })
+export const getFile = async (id: string) => new Uint8Array(await (await send('GET', `/items/${id}/file`)).arrayBuffer())

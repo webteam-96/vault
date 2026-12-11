@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Vault.Api;
 
 [ApiController, Route("api/auth")]
-public partial class AuthController(VaultDb db, IHostEnvironment env) : ControllerBase
+public class AuthController(VaultDb db, IHostEnvironment env) : ControllerBase
 {
     private const int CodesPerHour = 5, TriesPerCode = 3;
     private static readonly TimeSpan CodeLife = TimeSpan.FromMinutes(5), SessionLife = TimeSpan.FromDays(30);
@@ -17,13 +16,10 @@ public partial class AuthController(VaultDb db, IHostEnvironment env) : Controll
     public record OtpRequest(string? Phone);
     public record VerifyRequest(string? Phone, string? Code);
 
-    [GeneratedRegex(@"^[6-9]\d{9}$")]
-    private static partial Regex IndianMobile();
-
     [HttpPost("otp")]
     public async Task<IActionResult> RequestCode(OtpRequest req)
     {
-        if (req.Phone is null || !IndianMobile().IsMatch(req.Phone))
+        if (!Phones.IsIndianMobile(req.Phone))
             return Problem("Enter a 10-digit Indian mobile number.", statusCode: 400);
 
         var now = db.Now;
@@ -39,7 +35,7 @@ public partial class AuthController(VaultDb db, IHostEnvironment env) : Controll
         // Only the newest code for a phone is ever valid.
         await db.OtpCodes.Where(c => c.Phone == req.Phone).ExecuteUpdateAsync(s => s.SetProperty(c => c.TriesLeft, 0));
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
-        db.OtpCodes.Add(new OtpCode { Phone = req.Phone, CodeHash = Hashing.Hash($"{req.Phone}:{code}"), CreatedAt = now, ExpiresAt = now + CodeLife, TriesLeft = TriesPerCode });
+        db.OtpCodes.Add(new OtpCode { Phone = req.Phone!, CodeHash = Hashing.Hash($"{req.Phone}:{code}"), CreatedAt = now, ExpiresAt = now + CodeLife, TriesLeft = TriesPerCode });
         await db.SaveChangesAsync();
         return Ok(new { devCode = code });
     }
@@ -68,6 +64,16 @@ public partial class AuthController(VaultDb db, IHostEnvironment env) : Controll
         db.Audit(user.Id, isNew ? "signed-up" : "signed-in");
         await db.SaveChangesAsync();
         return Ok(new { token, isNew, hasKeys = user.KeyBundle is not null });
+    }
+
+    [HttpDelete("session"), Authorize]
+    public async Task<IActionResult> EndSession()
+    {
+        var sid = long.Parse(User.FindFirstValue("sid")!);
+        await db.Sessions.Where(s => s.Id == sid).ExecuteDeleteAsync();
+        db.Audit(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!), "signed-out");
+        await db.SaveChangesAsync();
+        return NoContent();
     }
 }
 
@@ -100,6 +106,7 @@ public class MeController(VaultDb db) : ControllerBase
         if (u.KeyBundle is not null) return Problem("Keys are already set for this account.", statusCode: 409);
 
         u.KeyBundle = bundle.GetRawText();
+        u.PublicKey = bundle.GetProperty("identity").GetProperty("publicKey").GetRawText();
         db.Audit(u.Id, "keys-set");
         await db.SaveChangesAsync();
         return NoContent();
@@ -109,16 +116,23 @@ public class MeController(VaultDb db) : ControllerBase
     public async Task<IActionResult> Audit() =>
         Ok(await db.AuditEntries.AsNoTracking().Where(a => a.UserId == UserId).OrderByDescending(a => a.Id).Select(a => new { action = a.Action, at = a.At }).ToListAsync());
 
-    // The server cannot read the keys, but it can refuse anything that is plainly not wrapped keys (such as a raw password).
+    // The server cannot read the keys, but it can refuse anything that is plainly not wrapped keys (such as a raw password
+    // or the private half of the identity key).
     private static bool LooksLikeKeyBundle(JsonElement b)
     {
+        static bool Text(JsonElement parent, string name, int max) =>
+            parent.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s && s.Length <= max;
         static bool Wrapped(JsonElement parent, string name) =>
-            parent.TryGetProperty(name, out var w) && w.ValueKind == JsonValueKind.Object &&
-            new[] { "salt", "iv", "key" }.All(p => w.TryGetProperty(p, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 and <= 200 });
+            parent.TryGetProperty(name, out var w) && w.ValueKind == JsonValueKind.Object && new[] { "salt", "iv", "key" }.All(p => Text(w, p, 200));
+        static bool Identity(JsonElement parent) =>
+            parent.TryGetProperty("identity", out var id) && id.ValueKind == JsonValueKind.Object && Text(id, "privateKey", 600)
+            && id.TryGetProperty("publicKey", out var pk) && pk.ValueKind == JsonValueKind.Object
+            && Text(pk, "kty", 10) && pk.GetProperty("kty").GetString() == "EC" && Text(pk, "crv", 10) && Text(pk, "x", 100) && Text(pk, "y", 100)
+            && !pk.TryGetProperty("d", out _);
 
-        return b.ValueKind == JsonValueKind.Object && b.GetRawText().Length <= 2000
+        return b.ValueKind == JsonValueKind.Object && b.GetRawText().Length <= 4000
             && b.TryGetProperty("v", out var v) && v.ValueKind == JsonValueKind.Number && v.GetInt32() == 1
             && b.TryGetProperty("iterations", out var i) && i.ValueKind == JsonValueKind.Number && i.GetInt32() >= 100_000
-            && Wrapped(b, "password") && Wrapped(b, "recovery");
+            && Wrapped(b, "password") && Wrapped(b, "recovery") && Identity(b);
     }
 }

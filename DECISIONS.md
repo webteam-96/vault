@@ -25,3 +25,11 @@
 - 2026-12-10: Audit entries are append-only, enforced in the database context's save path and covered by a test.
 - 2026-12-10: Stored keys cannot be overwritten (409). Replacing them would orphan every sealed item; changing a
   password will get its own endpoint that re-wraps the same vault key.
+- 2026-12-11: Sealed-item release: every sealed item has its own key. The owner's vault key wraps it, and the owner's
+  device wraps a copy for each chosen family member's public key (ECDH P-256 + HKDF + AES-GCM). The server stores that
+  copy and will hand it out only at release. Rejected: Vault holding any key it could open.
+- 2026-12-11: A member invited before they join has no public key, so their copy is made the next time the owner
+  opens the vault after they sign up. Until then the item cannot be released to them.
+- 2026-12-11: Web first, React Native after phase 3. The API and encryption carry over unchanged.
+- 2026-12-11: The session is kept in IndexedDB as non-exportable CryptoKey objects so a reload does not sign out.
+  Script on this origin could still use the keys, so XSS hardening (CSP) is required before launch.

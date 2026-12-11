@@ -202,6 +202,8 @@ input[role='switch']:checked::before { translate: 22px 0; }
 .opt input { width: 22px; height: 22px; flex: none; accent-color: var(--steel-700); }
 .opt span { display: grid; gap: 2px; }
 .clip { overflow: hidden; }
+/* overflow:hidden lets a flex child shrink below its content; the screen should scroll instead */
+.body > .clip, .body > .tray, .body > .opts { flex-shrink: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; min-height: 30px; }
 .chip { padding: 4px 12px; border-radius: 99px; background: var(--steel-700); color: #fff; font-size: 14.5px; }
 .drop { display: grid; justify-items: center; gap: 8px; padding: 36px 16px; text-align: center; background: var(--paper); border: 2px dashed var(--steel-500); border-radius: 14px; cursor: pointer; overflow-wrap: anywhere; }
@@ -237,6 +239,13 @@ input[role='switch']:checked::before { translate: 22px 0; }
 .sample { display: grid; align-content: start; gap: 12px; width: 62%; aspect-ratio: 3 / 4; padding: 18px 16px; background: #f7f8f6; color: var(--ink); font-size: 12px; text-align: left; rotate: -2deg; }
 .sample i { height: 5px; background: var(--steel-200); }
 .sample i:last-child { width: 55%; }
+
+.finder img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.preview img { max-width: 132px; max-height: 170px; box-shadow: 0 0 0 1px var(--steel-300); }
+.photo { display: block; width: 100%; background: #fff; box-shadow: 0 0 0 1px var(--steel-300); }
+.navnote { margin: 14px 8px 0; font-size: 13.5px; line-height: 1.35; color: #9fb3ab; }
+label.btn { cursor: pointer; }
+label.btn:has(:focus-visible) { outline: 3px solid var(--brass); outline-offset: 2px; }
 
 /* Web application: reviewer and partner */
 .web { min-height: 100%; }

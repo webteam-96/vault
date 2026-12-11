@@ -1,0 +1,71 @@
+// The owner's real vault: loads it from the API, opens sealed items on this device, and saves new ones.
+import * as api from './api'
+import { fromBase64, newItemKey, open, seal, shareItemKey, toBase64, unwrapItemKey, wrapItemKey } from './crypto'
+import type { Draft, Item, Member, Who } from './store'
+
+const utf8 = (s: string) => new TextEncoder().encode(s)
+type Body = { title: string; type: string; fields: [string, string][] }
+
+const need = () => { if (!api.keys) throw new Error('Your vault is locked. Sign in again.'); return api.keys }
+const publicKeys = (members: Member[]) => new Map(members.filter(m => m.publicKey).map(m => [m.id, m.publicKey!]))
+
+// One entry per chosen member. A member who has joined gets the item key wrapped for them; the server holds it until release.
+const shares = (itemKey: CryptoKey, ids: string[], members: Member[]) => {
+  const pk = publicKeys(members)
+  return Promise.all(ids.map(async id => ({ id, wrappedKey: pk.has(id) ? await shareItemKey(itemKey, pk.get(id)!) : null })))
+}
+
+export async function loadVault(): Promise<{ items: Item[]; members: Member[] }> {
+  const { vaultKey } = need()
+  const [rawItems, rawMembers] = await Promise.all([api.getItems(), api.getMembers()])
+  const members: Member[] = rawMembers.map(m => ({ id: m.id, name: m.name, relation: m.relation, phone: m.phone, joined: m.joined, publicKey: m.publicKey ?? undefined }))
+  const pk = publicKeys(members)
+
+  const items = await Promise.all(rawItems.map(async (r): Promise<Item> => {
+    const base = { id: r.id, kind: r.kind, tab: r.tab, sealed: r.sealed, who: r.who, members: r.members.map(m => m.id), reminder: r.reminder ?? undefined, wrappedKey: r.wrappedKey ?? undefined, hasFile: r.hasFile, fileName: r.fileName ?? undefined, fileType: r.fileType ?? undefined }
+    try {
+      const itemKey = r.sealed ? await unwrapItemKey(vaultKey, r.wrappedKey!) : undefined
+      const body = JSON.parse(itemKey ? new TextDecoder().decode(await open(itemKey, fromBase64(r.body))) : r.body) as Body
+      // Someone who was invited when this was sealed has since joined: give them their copy of the key now.
+      if (itemKey && r.members.some(m => !m.hasKey && pk.has(m.id))) await api.setAccess(r.id, r.who, await shares(itemKey, base.members, members))
+      return { ...base, title: body.title, type: body.type, fields: body.fields ?? [] }
+    } catch {
+      return { ...base, title: 'This item could not be opened', type: 'Unreadable', fields: [] }
+    }
+  }))
+  return { items, members }
+}
+
+export async function saveItem(d: Draft, sealed: boolean, members: Member[]): Promise<string> {
+  const { vaultKey } = need()
+  const who: Who = d.who ?? 'me'
+  const picked = who === 'me' ? [] : d.members ?? []
+  const body = JSON.stringify({ title: d.title ?? '', type: d.type ?? 'Document', fields: d.fields ?? [] } satisfies Body)
+  const file = d.file ? new Uint8Array(await d.file.arrayBuffer()) : undefined
+  const common = { tab: d.tab ?? 'family', kind: d.kind ?? 'note', who, fileName: d.file?.name ?? null, fileType: d.file?.type || null }
+
+  if (!sealed) {
+    return (await api.addItem({ ...common, sealed: false, body, wrappedKey: null, reminder: d.reminder ?? null, file: file ? toBase64(file) : null, members: picked.map(id => ({ id })) })).id
+  }
+  const itemKey = await newItemKey()
+  return (await api.addItem({
+    ...common, sealed: true, reminder: null,
+    body: toBase64(await seal(itemKey, utf8(body))),
+    wrappedKey: await wrapItemKey(vaultKey, itemKey),
+    file: file ? toBase64(await seal(itemKey, file)) : null,
+    members: await shares(itemKey, picked, members),
+  })).id
+}
+
+export async function changeAccess(item: Item, who: Who, ids: string[], members: Member[]) {
+  const picked = who === 'me' ? [] : ids
+  if (!item.sealed) return api.setAccess(item.id, who, picked.map(id => ({ id })))
+  return api.setAccess(item.id, who, await shares(await unwrapItemKey(need().vaultKey, item.wrappedKey!), picked, members))
+}
+
+/** The item's photo or file, opened on this device if it is sealed. The caller revokes the URL. */
+export async function fileUrl(item: Item): Promise<string> {
+  let bytes: Uint8Array = await api.getFile(item.id)
+  if (item.sealed) bytes = await open(await unwrapItemKey(need().vaultKey, item.wrappedKey!), bytes)
+  return URL.createObjectURL(new Blob([bytes as BlobPart], { type: item.fileType || 'application/octet-stream' }))
+}

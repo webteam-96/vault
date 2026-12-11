@@ -1,14 +1,18 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
+import { signOut } from './api'
+import { loadVault } from './vault'
 
-// Prototype data: everything lives in memory and resets on reload.
+// Signed out, this holds demo data for the prototype screens. Signed in, items and family members are the
+// owner's real ones from the API; loans, release settings and claims are still in memory only (phases 4 and 5).
 
 export type Who = 'now' | 'after' | 'me'
 export type Kind = 'photo' | 'file' | 'note'
 export type Item = {
   id: string; title: string; type: string; kind: Kind; tab: 'family' | 'business'
   sealed: boolean; who: Who; members: string[]; reminder?: string; fields: [string, string][]
+  wrappedKey?: string; hasFile?: boolean; fileName?: string; fileType?: string
 }
-export type Member = { id: string; name: string; relation: string; phone: string; joined: boolean }
+export type Member = { id: string; name: string; relation: string; phone: string; joined: boolean; publicKey?: JsonWebKey }
 export type Loan = {
   id: string; dir: 'lent' | 'borrowed'; person: string; phone: string; amount: number; date: string
   note: string; status: 'waiting' | 'confirmed' | 'disputed'; history: [string, string][]
@@ -19,7 +23,7 @@ export type Claim = {
   stage: Stage; approvals: string[]; agreed: number; paused: boolean
   cert: 'pending' | 'verified' | 'more'; releaseOn?: string
 }
-export type Draft = Partial<Item> & { editId?: string }
+export type Draft = Partial<Item> & { editId?: string; file?: File }
 export type State = {
   items: Item[]; members: Member[]; loans: Loan[]
   release: { days: number; trusted: string[] }
@@ -69,12 +73,35 @@ const seed = (): State => ({
 })
 
 type Patch = Partial<State> | ((s: State) => Partial<State>)
-const Ctx = createContext<{ s: State; up: (p: Patch) => void; reset: () => void } | null>(null)
+type Store = {
+  s: State; up: (p: Patch) => void; reset: () => void
+  signedIn: boolean
+  /** Loads the owner's real vault. Call after signing in and after every change. */
+  refresh: (newId?: string) => Promise<void>
+  leave: () => Promise<void>
+}
+const Ctx = createContext<Store | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [s, setS] = useState(seed)
+  const [signedIn, setSignedIn] = useState(false)
+  const real = useRef(false)
   const up = (p: Patch) => setS(s => ({ ...s, ...(typeof p === 'function' ? p(s) : p) }))
-  return <Ctx.Provider value={{ s, up, reset: () => setS(seed()) }}>{children}</Ctx.Provider>
+  const refresh = async (newId?: string) => {
+    const vault = await loadVault()
+    const first = !real.current
+    real.current = true
+    // On sign-in the demo loans and claims go away: a real owner starts with none.
+    setS(st => ({ ...(first ? { ...seed(), loans: [], release: { days: 14, trusted: [] } } : st), ...vault, newId, draft: {} }))
+    setSignedIn(true)
+  }
+  const leave = async () => {
+    await signOut()
+    real.current = false
+    setSignedIn(false)
+    setS(seed())
+  }
+  return <Ctx.Provider value={{ s, up, reset: () => setS(seed()), signedIn, refresh, leave }}>{children}</Ctx.Provider>
 }
 export const useStore = () => useContext(Ctx)!
 

@@ -1,17 +1,34 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { addDays, fmt, go, names, reminders, TODAY, useStore, whoText, type Item, type Who } from './store'
+import { addDays, fmt, go, names, reminders, rupee, TODAY, useStore, whoText, type Item, type Who } from './store'
 import { Count, Doc, Field, Icon, Otp, Screen, Seal, SealAnim } from './ui'
-import { getKeys, putKeys, requestCode, session, verifyCode } from './api'
+import { getKeys, putKeys, requestCode, startSession, verifyCode } from './api'
 import { createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
+import { changeAccess, fileUrl, saveItem } from './vault'
 
-export const Welcome = () => (
-  <Screen tone="welcome" foot={<a className="btn light" href="#/signup">Get started</a>}>
-    <Seal size={104} />
-    <h1>Everything your family will need, kept in one safe place.</h1>
-    <p>Papers, policies and money lent on trust. You choose who sees each one, and when.</p>
-  </Screen>
-)
+const MAX_FILE = 8 * 1024 * 1024
+
+function useObjectUrl(file?: File) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    if (!file) return
+    const u = URL.createObjectURL(file)
+    setUrl(u)
+    return () => URL.revokeObjectURL(u)
+  }, [file])
+  return file ? url : ''
+}
+
+export function Welcome() {
+  const { signedIn } = useStore()
+  return (
+    <Screen tone="welcome" foot={signedIn ? <a className="btn light" href="#/home">Open my vault</a> : <a className="btn light" href="#/signup">Get started</a>}>
+      <Seal size={104} />
+      <h1>Everything your family will need, kept in one safe place.</h1>
+      <p>Papers, policies and money lent on trust. You choose who sees each one, and when.</p>
+    </Screen>
+  )
+}
 
 export function SignUp() {
   const [phone, setPhone] = useState('')
@@ -47,6 +64,7 @@ export function SignUp() {
 }
 
 export function Secure() {
+  const { refresh } = useStore()
   const [key] = useState(newRecoveryKey)
   const [pw, setPw] = useState('')
   const [show, setShow] = useState(false)
@@ -64,9 +82,10 @@ export function Secure() {
   const finish = async () => {
     setBusy(true); setErr('')
     try {
-      const { vaultKey, bundle } = await createKeys(pw, key)
+      const { bundle, ...keys } = await createKeys(pw, key)
       await putKeys(bundle)
-      session.vaultKey = vaultKey
+      await startSession(keys)
+      await refresh()
       go('/home')
     } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
@@ -91,6 +110,7 @@ export function Secure() {
 }
 
 export function Unlock() {
+  const { refresh } = useStore()
   const [using, setUsing] = useState<'password' | 'recovery'>('password')
   const [secret, setSecret] = useState('')
   const [busy, setBusy] = useState(false)
@@ -98,7 +118,8 @@ export function Unlock() {
   const open = async () => {
     setBusy(true); setErr('')
     try {
-      session.vaultKey = await unlock(await getKeys(), secret, using)
+      await startSession(await unlock(await getKeys(), secret, using))
+      await refresh()
       go('/home')
     } catch (e) {
       setErr(e instanceof WrongSecret ? (using === 'password' ? 'That password is not right.' : 'That recovery key is not right. Check each character.') : (e as Error).message)
@@ -123,25 +144,26 @@ export function Unlock() {
 }
 
 export function Home() {
-  const { s } = useStore()
+  const { s, leave } = useStore()
   const sum = (d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed').reduce((a, l) => a + l.amount, 0)
   const next = reminders(s).slice(0, 3)
   return (
     <Screen tabs>
       <div className="hello">
-        <h1>Namaste, Mahesh</h1>
+        <h1>Namaste</h1>
         <a className="iconbtn" href="#/reminders" aria-label="Reminders"><Icon n="bell" /></a>
       </div>
       {s.claim.stage === 'raised' && (
         <a className="banner bad" href="#/alert"><Icon n="alert" /><span><b>Your death has been reported.</b> See who raised it and cancel it.</span></a>
       )}
+      {s.items.length === 0 && <a className="banner" href="#/add"><Icon n="plus" /><span><b>Your vault is empty.</b> Add your first paper, photo or note.</span></a>}
       <a className="ledger" href="#/loans">
         <span><small>You have lent</small><b><Count to={sum('lent')} /></b></span>
         <span><small>You owe</small><b><Count to={sum('borrowed')} /></b></span>
       </a>
       <div className="tray">
-        <a className="row" href="#/vault"><Icon n="vault" /><span className="grow"><b>My vault</b><small>{s.items.length} items, {s.items.filter(i => i.sealed).length} sealed</small></span><Icon n="next" /></a>
-        <a className="row" href="#/family"><Icon n="family" /><span className="grow"><b>Family</b><small>{s.members.length} members</small></span><Icon n="next" /></a>
+        <a className="row" href="#/vault"><Icon n="vault" /><span className="grow"><b>My vault</b><small>{s.items.length} {s.items.length === 1 ? 'item' : 'items'}, {s.items.filter(i => i.sealed).length} sealed</small></span><Icon n="next" /></a>
+        <a className="row" href="#/family"><Icon n="family" /><span className="grow"><b>Family</b><small>{s.members.length} {s.members.length === 1 ? 'member' : 'members'}</small></span><Icon n="next" /></a>
       </div>
       <h2>Coming up</h2>
       {next.length === 0 ? <p className="empty">No reminders yet. Turn one on when you add an item or record a loan.</p> : (
@@ -150,6 +172,7 @@ export function Home() {
         </div>
       )}
       <a className="textlink" href="#/reminders">See all reminders</a>
+      <button className="textlink quiet" onClick={async () => { await leave(); go('/welcome') }}>Sign out</button>
     </Screen>
   )
 }
@@ -186,6 +209,22 @@ export function Vault() {
   )
 }
 
+// The stored photo or file, fetched and (if sealed) opened on this device.
+function FileView({ item }: { item: Item }) {
+  const [url, setUrl] = useState('')
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    let made = '', gone = false
+    fileUrl(item).then(u => { made = u; if (gone) URL.revokeObjectURL(u); else setUrl(u) }).catch(e => setErr((e as Error).message))
+    return () => { gone = true; if (made) URL.revokeObjectURL(made) }
+  }, [item.id])
+  if (err) return <p className="banner bad"><Icon n="alert" /><span><b>The file could not be opened.</b> {err}</span></p>
+  if (!url) return <div className="preview"><p className="hint">Opening the file…</p></div>
+  return item.fileType?.startsWith('image/')
+    ? <img className="photo" src={url} alt={'Photo of ' + item.title} />
+    : <a className="btn ghost" href={url} target="_blank" rel="noreferrer">Open {item.fileName ?? 'the file'}</a>
+}
+
 export function ItemDetail({ id, readOnly }: { id: string; readOnly?: boolean }) {
   const { s, up } = useStore()
   const i = s.items.find(x => x.id === id)
@@ -194,7 +233,7 @@ export function ItemDetail({ id, readOnly }: { id: string; readOnly?: boolean })
   return (
     <Screen title={i.title} back={back}
       foot={!readOnly && <button className="btn ghost" onClick={() => { up({ draft: { editId: i.id, who: i.who, members: i.members } }); go('/who') }}>Change who sees it</button>}>
-      <div className="preview"><Doc big sealed={i.sealed} /></div>
+      {i.hasFile ? <FileView item={i} /> : <div className="preview"><Doc big sealed={i.sealed} /></div>}
       <p className={'kindline' + (i.sealed ? ' sealed' : '')}>
         <Icon n={i.sealed ? 'lock' : 'eye'} size={18} />
         {i.sealed ? 'Sealed. No one at Vault can open this.' : 'Smart. The app reads this for reminders and search.'}
@@ -212,74 +251,89 @@ export function ItemDetail({ id, readOnly }: { id: string; readOnly?: boolean })
 
 export function Add() {
   const { up } = useStore()
-  const start = (draft: Partial<Item>, to: string) => { up({ draft }); go(to) }
+  const [err, setErr] = useState('')
+  const pick = (kind: 'photo' | 'file', to: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > MAX_FILE) return setErr(`${file.name} is larger than 8 MB. Choose a smaller file.`)
+    up({ draft: { kind, file, title: kind === 'file' ? file.name.replace(/\.\w+$/, '') : '' } })
+    go(to)
+  }
   return (
     <Screen title="Add an item" back="/vault">
       <div className="tray">
-        <button className="row" onClick={() => start({ kind: 'photo' }, '/photo')}><Icon n="camera" /><span className="grow"><b>Take a photo</b><small>Of a policy, a deed, a card or a bill</small></span><Icon n="next" /></button>
-        <label className="row"><Icon n="upload" /><span className="grow"><b>Upload a file</b><small>A PDF or a picture from this phone</small></span><Icon n="next" />
-          <input type="file" className="sr" accept="image/*,application/pdf" onChange={e => { const f = e.target.files?.[0]; if (f) start({ kind: 'file', title: f.name.replace(/\.\w+$/, '') }, '/details') }} />
+        <label className="row"><Icon n="camera" /><span className="grow"><b>Take a photo</b><small>Of a policy, a deed, a card or a bill</small></span><Icon n="next" />
+          <input type="file" className="sr" accept="image/*" capture="environment" onChange={pick('photo', '/photo')} />
         </label>
-        <button className="row" onClick={() => start({ kind: 'note' }, '/details')}><Icon n="note" /><span className="grow"><b>Write a note</b><small>A locker number, a PIN hint, instructions</small></span><Icon n="next" /></button>
+        <label className="row"><Icon n="upload" /><span className="grow"><b>Upload a file</b><small>A PDF or a picture from this phone, up to 8 MB</small></span><Icon n="next" />
+          <input type="file" className="sr" accept="image/*,application/pdf" onChange={pick('file', '/details')} />
+        </label>
+        <button className="row" onClick={() => { up({ draft: { kind: 'note' } }); go('/details') }}><Icon n="note" /><span className="grow"><b>Write a note</b><small>A locker number, a PIN hint, instructions</small></span><Icon n="next" /></button>
       </div>
+      <p role="alert" className="err">{err}</p>
     </Screen>
   )
 }
 
 export function Photo() {
-  const [shot, setShot] = useState(false)
+  const { s, up } = useStore()
+  const file = s.draft.file
+  const url = useObjectUrl(file)
+  if (!file) return <Screen title="Take a photo" back="/add"><p className="empty">No photo yet.</p><a className="btn" href="#/add">Back to Add an item</a></Screen>
   return (
     <Screen title="Take a photo" back="/add" tone="camera"
-      foot={shot
-        ? <div className="pair"><button className="btn ghost" onClick={() => setShot(false)}>Retake</button><button className="btn light" onClick={() => go('/details')}>Use this photo</button></div>
-        : <button className="shutter" aria-label="Take photo" onClick={() => setShot(true)} />}>
-      <div className={'finder' + (shot ? ' shot' : '')}>
-        <div className="sample"><b>Life Insurance Corporation</b><i /><i /><i /><i /><i /></div>
-      </div>
-      <p>{shot ? 'Check that every corner is inside the frame and the text is sharp.' : 'Lay the paper flat and fit it inside the frame.'}</p>
+      foot={<div className="pair">
+        <label className="btn ghost">Retake
+          <input type="file" className="sr" accept="image/*" capture="environment" onChange={e => { const f = e.target.files?.[0]; if (f && f.size <= MAX_FILE) up({ draft: { ...s.draft, file: f } }) }} />
+        </label>
+        <button className="btn light" onClick={() => go('/details')}>Use this photo</button>
+      </div>}>
+      <div className="finder">{url && <img src={url} alt="The photo you just took" />}</div>
+      <p>Check that every corner is in the picture and the text is sharp.</p>
     </Screen>
   )
 }
 
+const TYPES = ['Insurance policy', 'Property paper', 'Bank or investment', 'Identity document', 'Agreement', 'Bill or receipt', 'Other']
 export function Details() {
   const { s, up } = useStore()
   const d = s.draft
-  const kind = d.kind ?? 'photo'
+  const kind = d.kind ?? 'note'
+  const url = useObjectUrl(d.file?.type.startsWith('image/') ? d.file : undefined)
   const [tab, setTab] = useState(d.tab ?? 'family')
-  const [remind, setRemind] = useState(kind !== 'note')
-  const [v, setF] = useState<Record<string, string>>(kind === 'note'
-    ? { Title: '', Note: '' }
-    : { Type: 'Insurance policy', Name: d.title ?? 'LIC term policy', 'Policy number': '884213907', 'Renewal date': '2027-01-14', 'Amount (₹)': '18400', Nominee: '' })
-  const set = (k: string, v: string) => setF(x => ({ ...x, [k]: v }))
-  const title = kind === 'note' ? v.Title : v.Name
+  const [title, setTitle] = useState(d.title ?? '')
+  const [type, setType] = useState(d.type && d.type !== 'Note' ? d.type : TYPES[0])
+  const [date, setDate] = useState(d.reminder ?? '')
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+  const [remind, setRemind] = useState(true)
   const next = () => {
-    up({ draft: {
-      ...d, kind, tab, title, type: kind === 'note' ? 'Note' : v.Type,
-      reminder: remind && v['Renewal date'] ? v['Renewal date'] : undefined,
-      fields: Object.entries(v).filter(([k, val]) => !['Type', 'Name', 'Title'].includes(k) && val).map(([k, val]) => [k, k === 'Renewal date' ? fmt(val) : val] as [string, string]),
-    } })
+    const fields: [string, string][] = []
+    if (date) fields.push(['Renewal or due date', fmt(date)])
+    if (amount) fields.push(['Amount', rupee(Number(amount))])
+    if (note.trim()) fields.push([kind === 'note' ? 'Note' : 'Notes', note.trim()])
+    up({ draft: { ...d, kind, tab, title: title.trim(), type: kind === 'note' ? 'Note' : type, reminder: kind !== 'note' && remind && date ? date : undefined, fields } })
     go('/who')
   }
   return (
-    <Screen title="Check the details" back="/add" foot={<button className="btn" disabled={!title.trim()} onClick={next}>Continue</button>}>
-      {kind !== 'note' && <><div className="preview scan"><Doc big /></div><p>We read these from your {kind === 'photo' ? 'photo' : 'file'}. Correct anything that is wrong.</p></>}
-      {Object.keys(v).map((k, i) => (
-        <motion.div key={k} initial={kind === 'note' ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 + i * 0.12 }}>
-          <Field label={k} hint={k === 'Nominee' && !v[k] ? 'We could not read this. Type it in if it matters.' : undefined}>
-            {k === 'Note'
-              ? <textarea rows={5} value={v[k]} onChange={e => set(k, e.target.value)} />
-              : <input type={k === 'Renewal date' ? 'date' : 'text'} inputMode={k.startsWith('Amount') ? 'numeric' : undefined} className={k === 'Nominee' && !v[k] ? 'unread' : ''} value={v[k]} onChange={e => set(k, e.target.value)} />}
-          </Field>
-        </motion.div>
-      ))}
+    <Screen title="Check the details" back="/add" foot={<button className="btn" disabled={!title.trim() || (kind === 'note' && !note.trim())} onClick={next}>Continue</button>}>
+      {kind !== 'note' && <div className="preview">{url ? <img src={url} alt="" /> : <Doc big />}</div>}
+      <p>{kind === 'note' ? 'Write what your family will need to know.' : 'Add the details you will want to find later.'}</p>
+      <Field label={kind === 'note' ? 'Title' : 'Name'}><input value={title} onChange={e => setTitle(e.target.value)} maxLength={80} autoComplete="off" /></Field>
+      {kind !== 'note' && <>
+        <Field label="Type"><select value={type} onChange={e => setType(e.target.value)}>{TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>
+        <Field label="Renewal or due date" hint="Leave empty if it never renews."><input type="date" min={TODAY} value={date} onChange={e => setDate(e.target.value)} /></Field>
+        <Field label="Amount (₹)" hint="A premium, a rent or a value, if it helps."><input type="number" inputMode="numeric" min={0} value={amount} onChange={e => setAmount(e.target.value)} /></Field>
+      </>}
+      <Field label={kind === 'note' ? 'Note' : 'Notes'}><textarea rows={kind === 'note' ? 6 : 3} value={note} onChange={e => setNote(e.target.value)} maxLength={2000} /></Field>
       <fieldset><legend>Keep it under</legend>
         <div className="seg">
           {(['family', 'business'] as const).map(t => <label key={t}><input type="radio" name="tab" checked={tab === t} onChange={() => setTab(t)} />{t === 'family' ? 'Family' : 'Business'}</label>)}
         </div>
       </fieldset>
-      {kind !== 'note' && (
+      {kind !== 'note' && date && (
         <label className="switchline">
-          <span><b>Renewal reminder</b><small>{remind && v['Renewal date'] ? `We will remind you on ${fmt(addDays(v['Renewal date'], -14))}, 14 days before.` : 'Off'}</small></span>
+          <span><b>Renewal reminder</b><small>{remind ? `We will remind you on ${fmt(addDays(date, -14))}, 14 days before.` : 'Off'}</small></span>
           <input type="checkbox" role="switch" checked={remind} onChange={e => setRemind(e.target.checked)} />
         </label>
       )}
@@ -293,21 +347,26 @@ const WHO: [Who, string, string][] = [
   ['me', 'Only me', 'No one else sees it, now or later.'],
 ]
 export function WhoSees() {
-  const { s, up } = useStore()
+  const { s, up, refresh } = useStore()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
   const d = s.draft
   const [who, setWho] = useState<Who>(d.who ?? 'after')
   const [members, setMembers] = useState<string[]>(d.members ?? [])
   const toggle = (id: string) => setMembers(m => (m.includes(id) ? m.filter(x => x !== id) : [...m, id]))
   const ok = who === 'me' || members.length > 0
-  const save = () => {
-    const access = { who, members: who === 'me' ? [] : members }
-    if (d.editId) {
-      up(st => ({ items: st.items.map(i => (i.id === d.editId ? { ...i, ...access } : i)), draft: {} }))
+  const save = async () => {
+    if (!d.editId) { up({ draft: { ...d, who, members: who === 'me' ? [] : members } }); return go('/seal') }
+    setBusy(true); setErr('')
+    try {
+      await changeAccess(s.items.find(i => i.id === d.editId)!, who, members, s.members)
+      await refresh()
       go('/item/' + d.editId)
-    } else { up({ draft: { ...d, ...access } }); go('/seal') }
+    } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
+  const waiting = who !== 'me' && members.some(id => !s.members.find(m => m.id === id)?.joined)
   return (
-    <Screen title="Who sees it" back={d.editId ? '/item/' + d.editId : '/details'} foot={<button className="btn" disabled={!ok} onClick={save}>{d.editId ? 'Save' : 'Continue'}</button>}>
+    <Screen title="Who sees it" back={d.editId ? '/item/' + d.editId : '/details'} foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={!ok || busy} onClick={save}>{busy ? 'Saving…' : d.editId ? 'Save' : 'Continue'}</button></>}>
       <fieldset className="opts"><legend className="sr">When others can see it</legend>
         {WHO.map(([v, label, sub]) => <label className="opt" key={v}><input type="radio" name="who" checked={who === v} onChange={() => setWho(v)} /><span><b>{label}</b><small>{sub}</small></span></label>)}
       </fieldset>
@@ -315,9 +374,11 @@ export function WhoSees() {
         {who !== 'me' && (
           <motion.fieldset className="clip" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25, ease: 'easeOut' }}>
             <legend>Pick family members</legend>
+            {s.members.length === 0 && <p className="banner"><Icon n="family" /><span>You have not added anyone yet. <a href="#/invite">Invite a family member</a>, then come back.</span></p>}
             <div className="tray">
               {s.members.map(m => <label className="row" key={m.id}><span className="grow"><b>{m.name}</b><small>{m.relation}</small></span><input type="checkbox" checked={members.includes(m.id)} onChange={() => toggle(m.id)} /></label>)}
             </div>
+            {waiting && <p className="hint">Someone you picked has not joined Vault yet. They can open this once they sign up with their number.</p>}
             <div className="chips" aria-live="polite">
               <AnimatePresence>
                 {members.map(id => <motion.span layout className="chip" key={id} initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.7, opacity: 0 }} transition={{ type: 'spring', stiffness: 500, damping: 28 }}>{names(s, [id])}</motion.span>)}
@@ -331,20 +392,23 @@ export function WhoSees() {
 }
 
 export function SealChoice() {
-  const { s, up } = useStore()
+  const { s, refresh } = useStore()
   const d = s.draft
   const [sealed, setSealed] = useState(true)
-  const save = () => {
-    const id = 'i' + Date.now()
-    const item: Item = {
-      id, title: d.title || 'Untitled item', type: d.type ?? 'Document', kind: d.kind ?? 'photo', tab: d.tab ?? 'family',
-      sealed, who: d.who ?? 'me', members: d.members ?? [], fields: d.fields ?? [], reminder: sealed ? undefined : d.reminder,
-    }
-    up(st => ({ items: [item, ...st.items], newId: id, draft: {} }))
-    go('/saved')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  if (!d.title) return <Screen title="Seal it or keep it smart" back="/add"><p className="empty">There is nothing to save yet.</p><a className="btn" href="#/add">Add an item</a></Screen>
+  // A sealed item is encrypted here, on this device, before anything is sent.
+  const save = async () => {
+    setBusy(true); setErr('')
+    try {
+      await refresh(await saveItem(d, sealed, s.members))
+      go('/saved')
+    } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
   return (
-    <Screen title="Seal it or keep it smart" back="/who" foot={<button className="btn" onClick={save}>{sealed ? 'Seal it' : 'Keep it smart'}</button>}>
+    <Screen title="Seal it or keep it smart" back="/who"
+      foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={busy} onClick={save}>{busy ? (sealed ? 'Sealing…' : 'Saving…') : sealed ? 'Seal it' : 'Keep it smart'}</button></>}>
       <fieldset className="opts"><legend className="sr">How Vault keeps this item</legend>
         <label className="opt"><input type="radio" name="seal" checked={sealed} onChange={() => setSealed(true)} /><Seal size={36} /><span><b>Seal it</b><small>Locked on this phone before it leaves. No one at Vault can open it. No reminders, and search cannot look inside.</small></span></label>
         <label className="opt"><input type="radio" name="seal" checked={!sealed} onChange={() => setSealed(false)} /><Icon n="eye" size={32} /><span><b>Keep it smart</b><small>The app can read it, so it can remind you before a renewal and find it when you search.</small></span></label>
@@ -357,6 +421,7 @@ export function SealChoice() {
 export function Saved() {
   const { s } = useStore()
   const i = s.items.find(x => x.id === s.newId) ?? s.items[0]
+  if (!i) return <Screen title="Item saved" back="/vault"><p className="empty">Nothing has been saved yet.</p></Screen>
   return (
     <Screen foot={<a className="btn" href="#/vault">Go to my vault</a>} tone="center">
       <SealAnim sealed={i.sealed} />

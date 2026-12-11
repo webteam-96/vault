@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createKeys, newRecoveryKey, open, seal, unlock, WrongSecret } from './crypto'
+import { fromBase64, toBase64 } from './crypto'
+import { createKeys, newItemKey, newRecoveryKey, open, openSharedKey, seal, shareItemKey, unlock, unwrapItemKey, wrapItemKey, WrongSecret } from './crypto'
 
 const bytes = (s: string) => new TextEncoder().encode(s)
 const text = (b: Uint8Array) => new TextDecoder().decode(b)
@@ -17,14 +18,14 @@ describe('vault keys', () => {
   it('unlocks with the password and opens what was sealed at creation', async () => {
     const { vaultKey, bundle } = await createKeys('steel cupboard 42', newRecoveryKey())
     const sealed = await seal(vaultKey, bytes('Locker 214, Deccan branch'))
-    const again = await unlock(bundle, 'steel cupboard 42', 'password')
+    const again = (await unlock(bundle, 'steel cupboard 42', 'password')).vaultKey
     expect(text(await open(again, sealed))).toBe('Locker 214, Deccan branch')
   })
   it('unlocks with the recovery key however it is typed', async () => {
     const rk = newRecoveryKey()
     const { vaultKey, bundle } = await createKeys('steel cupboard 42', rk)
     const sealed = await seal(vaultKey, bytes('deed'))
-    const again = await unlock(bundle, ' ' + rk.toLowerCase().replaceAll('-', ' '), 'recovery')
+    const again = (await unlock(bundle, ' ' + rk.toLowerCase().replaceAll('-', ' '), 'recovery')).vaultKey
     expect(text(await open(again, sealed))).toBe('deed')
   })
   it('rejects a wrong password', async () => {
@@ -57,5 +58,48 @@ describe('sealing', () => {
     const sealed = await seal(vaultKey, bytes('amount 75000'))
     sealed[sealed.length - 1] ^= 1
     await expect(open(vaultKey, sealed)).rejects.toThrow()
+  })
+})
+
+describe('item keys', () => {
+  it('an item sealed with its own key opens again after signing in on another day', async () => {
+    const owner = await createKeys('steel cupboard 42', newRecoveryKey())
+    const itemKey = await newItemKey()
+    const sealed = await seal(itemKey, bytes('Flat sale deed'))
+    const stored = await wrapItemKey(owner.vaultKey, itemKey)
+
+    const later = await unlock(JSON.parse(JSON.stringify(owner.bundle)), 'steel cupboard 42', 'password')
+    expect(text(await open(await unwrapItemKey(later.vaultKey, stored), sealed))).toBe('Flat sale deed')
+  })
+
+  it('a family member the owner chose can open the item, and nobody else can', async () => {
+    const owner = await createKeys('owner password', newRecoveryKey())
+    const sunita = await createKeys('sunita password', newRecoveryKey())
+    const stranger = await createKeys('stranger password', newRecoveryKey())
+    const itemKey = await newItemKey()
+    const sealed = await seal(itemKey, bytes('Locker 214'))
+
+    const share = await shareItemKey(itemKey, sunita.bundle.identity.publicKey)
+
+    expect(share).not.toContain('Locker')
+    const sunitaLater = await unlock(sunita.bundle, 'sunita password', 'password')
+    expect(text(await open(await openSharedKey(sunitaLater.privateKey, share), sealed))).toBe('Locker 214')
+    await expect(openSharedKey(stranger.privateKey, share)).rejects.toThrow()
+    expect(owner.bundle.identity.publicKey).not.toEqual(sunita.bundle.identity.publicKey)
+  })
+
+  it('stores only the public half of the identity key in the open', async () => {
+    const { bundle } = await createKeys('steel cupboard 42', newRecoveryKey())
+    expect(bundle.identity.publicKey.d).toBeUndefined()
+    expect(bundle.identity.publicKey.x).toBeTruthy()
+  })
+})
+
+describe('upload encoding', () => {
+  it('encodes a 3 MB file and gets the same bytes back', () => {
+    const big = new Uint8Array(3_000_000).map((_, i) => i % 251)
+    const back = fromBase64(toBase64(big))
+    expect(back.length).toBe(big.length)
+    expect(Array.from(back.slice(2_999_000))).toEqual(Array.from(big.slice(2_999_000)))
   })
 })
