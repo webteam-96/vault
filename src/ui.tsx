@@ -23,6 +23,7 @@ const P: Record<string, string> = {
   upload: 'M12 16V4 M7 9l5-5 5 5 M4 20h16',
   x: 'M6 6l12 12 M18 6L6 18',
   list: 'M4 6h16 M4 12h16 M4 18h16',
+  search: 'M11 18a7 7 0 1 0 0-14a7 7 0 0 0 0 14 M16 16l5 5',
 }
 export const Icon = ({ n, size = 22 }: { n: string; size?: number }) => (
   <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -56,6 +57,14 @@ export const Doc = ({ sealed, big, kind = 'file' }: { sealed?: boolean; big?: bo
   <span className={'doc is-' + kind + (big ? ' big' : '')} aria-hidden="true">
     <i /><i /><i />
     {sealed && <Seal size={big ? 60 : 22} />}
+  </span>
+)
+
+/** A tinted square with the icon for the kind of item; the lac seal sits on its corner when the item is sealed. */
+export const Tile = ({ kind, sealed }: { kind: 'photo' | 'file' | 'note'; sealed?: boolean }) => (
+  <span className={'tile t-' + kind} aria-hidden="true">
+    <Icon n={kind === 'photo' ? 'camera' : kind} />
+    {sealed && <Seal size={20} />}
   </span>
 )
 
@@ -178,7 +187,7 @@ export function SealAnim({ sealed }: { sealed: boolean }) {
       <rect x="62" y="22" width="76" height="100" fill="#fff" stroke={line} />
       {[40, 54, 68, 82, 96].map((y, i) => (
         <motion.rect key={y} x="72" y={y} width={i === 4 ? 30 : 56} height="4" rx="2" fill={line}
-          animate={sealed ? {} : { fill: ['#b9c7c1', '#1b6b42', '#b9c7c1'] }} transition={{ delay: 0.25 + i * 0.12, duration: 0.5 }} />
+          animate={sealed ? {} : { fill: ['#c5cce0', '#1b6b42', '#c5cce0'] }} transition={{ delay: 0.25 + i * 0.12, duration: 0.5 }} />
       ))}
     </>
   )
