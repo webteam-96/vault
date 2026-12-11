@@ -16,7 +16,7 @@ export function Loans() {
         <span><small>You owe</small><b>{rupee(sum(s, 'borrowed'))}</b></span>
       </div>
       <p className="hint">Disputed and repaid loans are not counted in these totals.</p>
-      {s.loans.length === 0 ? <p className="empty">No loans yet. Record one and the other person confirms it from a link.</p> : (
+      {s.loans.length === 0 ? <p className="empty">No loans yet. Record one and send the link. The other person confirms it from their own phone.</p> : (
         <div className="tray">
           {s.loans.map(l => (
             <a className="row" key={l.id} href={'#/loan/' + l.id}>
@@ -87,7 +87,7 @@ export function LoanDetail({ id }: { id: string }) {
   const [asking, setAsking] = useState(false)
   useEffect(() => { refresh().catch(() => {}) }, [])
   const l = s.loans.find(x => x.id === id)
-  if (!l) return <Screen title="Loan" back="/loans"><p className="empty">This loan is not in your tracker.</p></Screen>
+  if (!l) return <Screen title="Loan" back="/loans"><p className="empty">We could not find this loan. It may have been deleted.</p></Screen>
   const act = async (f: () => Promise<void>, then?: string) => {
     setErr('')
     try { await f(); if (then) go(then); await refresh() } catch (x) { setErr((x as Error).message) }

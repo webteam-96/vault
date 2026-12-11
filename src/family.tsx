@@ -15,7 +15,7 @@ export function Family() {
   const count = (id: string, who: string) => s.items.filter(i => i.who === who && i.members.includes(id)).length
   return (
     <Screen title="Family members" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}>
-      {s.members.length === 0 && <p className="empty">No one yet. Add the people who should see your papers, now or after your death.</p>}
+      {s.members.length === 0 && <p className="empty">No one here yet. Add the people you would want to have your papers, today or after you are gone.</p>}
       <div className="tray">
         {s.members.map(m => (
           <div className="row" key={m.id}>
@@ -126,7 +126,7 @@ export function Alert() {
       <p>Nothing has been shared. {c.stage === 'waiting'
         ? `Vault has approved the claim. Unless you cancel, the items you left for your family are released on ${when(c.releaseAt)}.`
         : `If you do nothing, Vault checks the death certificate from ${when(c.reviewAt)} and, after your ${c.days}-day waiting period, releases the items you left for your family.`}</p>
-      <p>If you are reading this, cancel the claim now.</p>
+      <p>If you are reading this, please cancel the claim now.</p>
     </Screen>
   )
 }
@@ -179,7 +179,7 @@ export function FHome() {
   useEffect(() => { refresh().catch(() => {}) }, [])
   return (
     <Screen title="Shared with you" back="/home">
-      {s.family.length === 0 && <p className="empty">No one has added your mobile number to their family yet. When someone does, what they share with you appears here.</p>}
+      {s.family.length === 0 && <p className="empty">Nobody has added you to their family yet. When they do, what they share with you will show up here.</p>}
       {s.family.map(f => {
         const c = f.claim
         const now = f.items.filter(i => i.who === 'now')
@@ -214,7 +214,7 @@ export function FReport({ id }: { id: string }) {
         up({ report: { memberId: f.memberId, date: new FormData(e.currentTarget).get('date') as string } })
         go('/f/certificate')
       }}>
-        <p>We are sorry for your loss. We will ask for the date and the death certificate, then check them with care.</p>
+        <p>We are so sorry for your loss. We need just two things from you, the date and the death certificate, and we will handle both with care.</p>
         <dl className="facts">
           <div><dt>Who has died</dt><dd>{f.ownerName}</dd></div>
           <div><dt>Your relationship to them</dt><dd>{f.relation}</dd></div>

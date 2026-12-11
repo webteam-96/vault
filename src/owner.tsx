@@ -5,6 +5,7 @@ import { Count, Doc, Field, Icon, Otp, Screen, Seal, SealAnim, Tile } from './ui
 import { answerPartner, deleteAccount, deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, requestDeleteCode, startSession, verifyCode } from './api'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
+import { openDemo } from './demo'
 
 const MAX_FILE = 8 * 1024 * 1024
 
@@ -20,12 +21,22 @@ function useObjectUrl(file?: File) {
 }
 
 export function Welcome() {
-  const { signedIn } = useStore()
+  const { signedIn, refresh } = useStore()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const demo = async () => {
+    setBusy(true); setErr('')
+    try { await openDemo(); await refresh(); go('/home') } catch (e) { setErr((e as Error).message); setBusy(false) }
+  }
   return (
-    <Screen tone="welcome" foot={signedIn ? <a className="btn light" href="#/home">Open my vault</a> : <a className="btn light" href="#/signup">Get started</a>}>
+    <Screen tone="welcome" foot={signedIn ? <a className="btn light" href="#/home">Open my vault</a> : <>
+      <a className="btn light" href="#/signup">Get started</a>
+      {import.meta.env.DEV && <button className="btn onblue" disabled={busy} onClick={demo}>{busy ? 'Filling the sample vault…' : 'See a demo with sample data'}</button>}
+      <p role="alert" className="err">{err}</p>
+    </>}>
       <Seal size={104} />
       <h1>Everything your family will need, kept in one safe place.</h1>
-      <p>Papers, policies and money lent on trust. You choose who sees each one, and when.</p>
+      <p>Your papers, your policies, the money you have lent on trust. You decide who sees what, and when.</p>
     </Screen>
   )
 }
@@ -99,7 +110,7 @@ export function Secure() {
         </span>
       </Field>
       <h2>Your recovery key</h2>
-      <p>If you forget your password, this key is the only way back in. Write it on paper and keep it somewhere safe.</p>
+      <p>If you ever forget your password, this key is the only way back in. Write it on paper and keep it where you keep your important things.</p>
       <div className="key" aria-label={'Recovery key ' + key.replaceAll('-', ' ')}>
         {key.split('-').map((k, i) => <motion.span key={i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + i * 0.08 }}>{k}</motion.span>)}
       </div>
@@ -129,7 +140,7 @@ export function Unlock() {
   return (
     <Screen title="Unlock your vault" back="/signup">
       <form className="stack" onSubmit={e => { e.preventDefault(); open() }}>
-        <p>Welcome back. Your vault is locked with a key only you hold.</p>
+        <p>Good to see you again. Only you can open your vault.</p>
         <Field label={using === 'password' ? 'Your password' : 'Your recovery key'} hint={using === 'recovery' ? 'The 24 characters you wrote down. Dashes and spaces do not matter.' : undefined}>
           <input key={using} autoFocus type={using === 'password' ? 'password' : 'text'} autoComplete={using === 'password' ? 'current-password' : 'off'} autoCapitalize="characters" required value={secret} onChange={e => setSecret(e.target.value)} />
         </Field>
@@ -199,7 +210,7 @@ export function Home() {
       {s.alert && <a className="banner bad" href="#/alert"><Icon n="alert" /><span><b>Your death has been reported.</b> See who reported it and cancel it.</span></a>}
       {s.family.length > 0 && <a className="banner" href="#/f/home"><Icon n="family" /><span><b>Shared with you.</b> See what {s.family.map(f => f.ownerName).join(' and ')} shared with you.</span></a>}
       {s.partners.some(p => p.status === 'invited') && <a className="banner" href="#/partners"><Icon n="eye" /><span><b>{s.partners.find(p => p.status === 'invited')!.firm} asked to see your status.</b> Allow or decline.</span></a>}
-      {s.items.length === 0 && <a className="banner" href="#/add"><Icon n="plus" /><span><b>Your vault is empty.</b> Add your first paper, photo or note.</span></a>}
+      {s.items.length === 0 && <a className="banner" href="#/add"><Icon n="plus" /><span><b>Your vault is empty.</b> Start with the one paper your family would look for first.</span></a>}
       <nav className="quick" aria-label="Shortcuts">
         <a href="#/add"><i className="q1"><Icon n="plus" /></i>Add a paper</a>
         <a href="#/loans"><i className="q2"><Icon n="loans" /></i>Loans</a>
@@ -226,7 +237,7 @@ export function Home() {
         {waiting > 0 && <em>{waiting} {waiting === 1 ? 'loan is' : 'loans are'} waiting for an answer</em>}
       </a>
       <div className="headrow"><h2>Coming up</h2><a href="#/reminders">See all</a></div>
-      {next.length === 0 ? <p className="empty">No reminders yet. Turn one on when you add an item or record a loan.</p> : (
+      {next.length === 0 ? <p className="empty">Nothing coming up. Add a renewal date to a paper or a loan and we will remind you in good time.</p> : (
         <div className="tray">
           {next.map(r => <a className="row" key={r.href} href={r.href}><Icon n="clock" /><span className="grow"><b>{r.label}</b><small>{r.sub}</small></span><span className="end"><b className="soon">{inDays(r.date)}</b><time>{fmt(r.date)}</time></span></a>)}
         </div>
@@ -252,7 +263,7 @@ export function Partners() {
   return (
     <Screen title="Partner firms" back="/home">
       <p>A firm you allow sees that you use Vault and how many of your reminders fall in the next 30 days. It never sees your items, your loans or any names.</p>
-      {s.partners.length === 0 && <p className="empty">No firm has asked to see your status.</p>}
+      {s.partners.length === 0 && <p className="empty">No firm has asked yet.</p>}
       {s.partners.map(p => (
         <section className="stack" key={p.id}>
           <div className="tray"><div className="row"><span className="grow"><b>{p.firm}</b><small>{p.status === 'active' ? 'You allowed this firm.' : p.status === 'declined' ? 'You declined. The firm is not told.' : 'Waiting for your answer.'}</small></span></div></div>
@@ -306,7 +317,7 @@ export function Vault() {
           </button>
         ))}
       </div>
-      {items.length === 0 ? <p className="empty">{q.trim() ? `Nothing matches “${q.trim()}”. Search looks at names and types, and inside smart items only.` : `Nothing in your ${tab} vault yet. Tap the plus button to add the first item.`}</p> : (
+      {items.length === 0 ? <p className="empty">{q.trim() ? `Nothing matches “${q.trim()}”. Search looks at names and types, and inside smart items only.` : `Your ${tab} vault is empty for now. Tap the plus button to add your first paper.`}</p> : (
         <div className="tray">
           {items.map(i => (
             <motion.a layout className="row" key={i.id} href={'#/item/' + i.id}
@@ -346,7 +357,7 @@ export function ItemDetail({ id, readOnly }: { id: string; readOnly?: boolean })
   const from = readOnly ? s.family.find(f => f.items.some(x => x.id === id)) : undefined
   const i = readOnly ? from?.items.find(x => x.id === id) : s.items.find(x => x.id === id)
   const back = readOnly ? '/f/home' : '/vault'
-  if (!i) return <Screen title="Item" back={back}><p className="empty">This item is not in the vault.</p></Screen>
+  if (!i) return <Screen title="Item" back={back}><p className="empty">We could not find this item. It may have been deleted.</p></Screen>
   return (
     <Screen title={i.title} back={back}
       foot={!readOnly && (asking ? (
@@ -426,7 +437,7 @@ export function Photo() {
         <button className="btn light" onClick={() => go('/details')}>Use this photo</button>
       </div>}>
       <div className="finder">{url && <img src={url} alt="The photo you just took" />}</div>
-      <p>Check that every corner is in the picture and the text is sharp.</p>
+      <p>Can you read every word? Make sure all four corners are in the picture.</p>
     </Screen>
   )
 }
@@ -465,7 +476,7 @@ export function Details() {
   return (
     <Screen title={d.editing ? 'Edit details' : 'Check the details'} back={d.editing ? '/item/' + d.editId : '/add'} foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={busy || !title.trim() || (kind === 'note' && !note.trim())} onClick={next}>{busy ? 'Saving…' : d.editing ? 'Save' : 'Continue'}</button></>}>
       {kind !== 'note' && !d.editing && <div className="preview">{url ? <img src={url} alt="" /> : <Doc big />}</div>}
-      <p>{kind === 'note' ? 'Write what your family will need to know.' : 'Add the details you will want to find later.'}</p>
+      <p>{kind === 'note' ? 'Write what your family will need to know.' : 'A few details now will save you a search later.'}</p>
       <Field label={kind === 'note' ? 'Title' : 'Name'}><input value={title} onChange={e => setTitle(e.target.value)} maxLength={80} autoComplete="off" /></Field>
       {kind !== 'note' && <>
         <Field label="Type"><select value={type} onChange={e => setType(e.target.value)}>{TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>
@@ -587,7 +598,7 @@ export function Reminders() {
   const all = reminders(s)
   return (
     <Screen title="Reminders" back="/home" tabs>
-      {all.length === 0 ? <p className="empty">No reminders yet. Turn one on when you add an item or record a loan.</p> : (
+      {all.length === 0 ? <p className="empty">Nothing coming up. Add a renewal date to a paper or a loan and we will remind you in good time.</p> : (
         <div className="tray">
           {all.map(r => <a className="row" key={r.href} href={r.href}><Icon n="clock" /><span className="grow"><b>{r.label}</b><small>{r.sub}{r.date < addDays(TODAY, 45) ? ', soon' : ''}</small></span><time>{fmt(r.date)}</time></a>)}
         </div>
