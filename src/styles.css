@@ -472,3 +472,46 @@ h1 { font-size: 27px; }
 label.row { cursor: pointer; }
 .row input[role='switch'] { width: 52px; height: 30px; }
 .themesw { display: inline-flex; align-items: center; gap: 10px; margin-right: 16px; }
+
+/* Web application, Wine: a light top bar, claims and figures as cards, a sign-in page that says what it is for */
+.webbar { max-width: 1180px; margin: 0 auto; padding: 22px 32px 0; background: none; color: var(--ink); }
+.webbar b { font-size: 23px; }
+.webbar > span { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 0; }
+.pagehead { display: flex; align-items: end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.pagehead .btn.small { margin: 0; }
+.signin { display: grid; grid-template-columns: 1fr 1fr; min-height: 560px; border-radius: 26px; overflow: hidden; background: var(--paper); box-shadow: var(--lift); }
+.pitch { display: grid; align-content: center; gap: 26px; padding: 48px; background: var(--wine); color: #fdeee9; }
+.pitch .seal { padding: 9px; box-sizing: content-box; background: #fff; border-radius: 50%; }
+.pitchline { font: 400 38px/1.08 var(--serif); text-wrap: balance; }
+.pitch ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; color: #fbe3dd; }
+.pitch li { display: flex; gap: 10px; }
+.pitch li .icon { margin-top: 3px; }
+.signin .staff { align-self: center; justify-self: center; width: 100%; padding: 48px; }
+.stats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; background: none; box-shadow: none; }
+.stats div { padding: 16px 20px; border-radius: 18px; background: var(--paper); box-shadow: var(--lift); }
+.stats div + div { border: 0; }
+.stats div:first-child { background: var(--gold); color: #3a1a12; box-shadow: none; }
+.stats div:first-child dt { color: #6b3b2e; }
+.claim, .panel { padding: 24px; border-radius: 22px; background: var(--paper); box-shadow: var(--lift); }
+.claim + .claim { border-top: 0; padding-top: 24px; }
+.claimhead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.claimhead h2 { margin: 0; font: 400 24px/1.15 var(--serif); color: var(--ink); }
+.claimhead .grow { min-width: 200px; }
+.pill.info { padding-left: 9px; background: var(--tint); color: var(--steel-700); }
+.claimhead .pill { padding-left: 9px; }
+.track { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; font-size: 13.5px; color: var(--muted); }
+.track li { padding-top: 9px; border-top: 4px solid var(--steel-200); }
+.track .done { border-color: var(--ok); color: var(--ink); }
+.track .now { border-color: var(--fill); color: var(--ink); font-weight: 600; }
+.claim .checks, .claim .banner { background: var(--steel-100); }
+.tablewrap { border-radius: 18px; box-shadow: var(--lift); }
+@media (max-width: 760px) {
+  .signin { grid-template-columns: 1fr; min-height: 0; }
+  .pitch { padding: 28px 22px; gap: 16px; }
+  .pitchline { font-size: 28px; }
+  .signin .staff { padding: 24px 22px; }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stats div + div { border: 0; }
+  .claim, .panel { padding: 18px; }
+  .track { font-size: 12px; }
+}

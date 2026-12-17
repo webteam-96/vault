@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { day, fmt } from './store'
 import * as api from './api'
-import { DarkSwitch, Field, Icon, Otp } from './ui'
+import { DarkSwitch, Field, Icon, Otp, Seal } from './ui'
 
 const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
 type Me = { phone: string; isReviewer: boolean; partnerFirm: string | null }
 
 // Staff sign in with their mobile number, like everyone else. The server decides who is a reviewer.
 // ponytail: the staff session lives in memory only, so a reload signs the reviewer out.
-function StaffSignIn({ title, onDone }: { title: string; onDone: (me: Me) => void }) {
+const PITCH = {
+  review: ['Every claim gets two careful reviews.', ['You see the claim and the certificate, never what is inside a vault.', 'Two different reviewers must approve.', 'Nothing is released until the waiting period the owner chose has passed.']],
+  partner: ['Know which of your clients are covered.', ['Each client chooses whether you can see them.', 'You see how many renewals are due, never the papers.', 'Inviting a client takes only their mobile number.']],
+} as const
+
+function StaffSignIn({ title, kind, onDone }: { title: string; kind: keyof typeof PITCH; onDone: (me: Me) => void }) {
   const [phone, setPhone] = useState('')
   const [devCode, setDevCode] = useState<string>()
   const [sent, setSent] = useState(false)
@@ -18,6 +23,12 @@ function StaffSignIn({ title, onDone }: { title: string; onDone: (me: Me) => voi
     try { setDevCode((await api.requestCode(phone)).devCode); setSent(true) } catch (e) { setErr((e as Error).message) }
   }
   return (
+    <div className="signin">
+    <aside className="pitch">
+      <Seal size={72} />
+      <p className="pitchline">{PITCH[kind][0]}</p>
+      <ul>{PITCH[kind][1].map(t => <li key={t}><Icon n="check" size={18} />{t}</li>)}</ul>
+    </aside>
     <div className="staff">
       <h1>{title}</h1>
       <form className="stack" onSubmit={e => { e.preventDefault(); send() }}>
@@ -31,6 +42,7 @@ function StaffSignIn({ title, onDone }: { title: string; onDone: (me: Me) => voi
       <p role="alert" className="err">{err}</p>
       {sent && <Otp to={'+91 ' + phone} label="Sign in" onResend={send} hint={devCode && <>Development build: no SMS is sent. Your code is <b>{devCode}</b>.</>}
         verify={async code => { await api.verifyCode(phone, code); onDone(await api.getMe()) }} />}
+    </div>
     </div>
   )
 }
@@ -64,6 +76,12 @@ function Certificate({ c }: { c: api.ReviewClaim }) {
   )
 }
 
+// the review list holds open claims only, so a cancelled claim never reaches these
+const STAGES: string[] = ['raised', 'review', 'waiting', 'released']
+const STAGE_NAME: Record<string, string> = { raised: 'Reported', review: 'In review', waiting: 'Waiting period', released: 'Released' }
+const STAGE_PILL: Record<string, string> = { raised: 'waiting', review: 'info', waiting: 'waiting', released: 'confirmed' }
+const initials = (name: string) => name.split(/\s+/).map(w => w[0]).filter(c => /[a-z]/i.test(c ?? '')).slice(0, 2).join('').toUpperCase()
+
 function ClaimCard({ c, reload }: { c: api.ReviewClaim; reload: () => Promise<void> }) {
   const dlg = useRef<HTMLDialogElement>(null)
   const [err, setErr] = useState('')
@@ -83,8 +101,15 @@ function ClaimCard({ c, reload }: { c: api.ReviewClaim; reload: () => Promise<vo
   const skip = import.meta.env.DEV && <button className="btn ghost" onClick={() => act(() => api.skipWait(c.id))}>Development only: skip the wait</button>
   return (
     <article className="claim">
+      <header className="claimhead">
+        <span className="initials">{initials(c.ownerName)}</span>
+        <span className="grow"><h2>{c.ownerName}</h2><small>Death reported by {c.claimantName} ({c.relation.toLowerCase()}) on {when(c.raisedAt)}</small></span>
+        <span className={'pill ' + STAGE_PILL[c.stage]}>{STAGE_NAME[c.stage]}{c.paused ? ', paused' : ''}</span>
+      </header>
+      <ol className="track" aria-label="Progress of this claim">
+        {STAGES.map((st, i) => <li key={st} className={i < STAGES.indexOf(c.stage) ? 'done' : st === c.stage ? 'now' : ''} aria-current={st === c.stage ? 'step' : undefined}>{STAGE_NAME[st]}</li>)}
+      </ol>
       {c.stage === 'raised' ? <>
-        <p><b>{c.claimantName}</b> ({c.relation.toLowerCase()}) reported the death of <b>{c.ownerName}</b> on {when(c.raisedAt)}.</p>
         <p className="hint">The owner has been alerted and can cancel until {when(c.reviewAt)}. Review opens after that.</p>
         {skip}
       </> : c.stage === 'review' ? (
@@ -144,16 +169,16 @@ export function Review() {
   const reload = async () => { try { setClaims(await api.getReviewClaims()); setErr('') } catch (e) { setErr((e as Error).message) } }
   useEffect(() => { if (me?.isReviewer) reload() }, [me])
   const out = async () => { await api.signOut(); setMe(undefined); setClaims(undefined) }
-  if (!me) return <Shell onOut={out}><StaffSignIn title="Reviewer sign-in" onDone={setMe} /></Shell>
+  if (!me) return <Shell onOut={out}><StaffSignIn title="Reviewer sign-in" kind="review" onDone={setMe} /></Shell>
   if (!me.isReviewer) return <Shell me={me} onOut={out}><h1>Claim review</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault reviewer.</b> Sign out and use your staff number.</span></p></Shell>
   return (
     <Shell me={me} onOut={out}>
-      <h1>Claim review</h1>
+      <div className="pagehead"><h1>Claim review</h1>{claims && <button className="btn ghost small" onClick={reload}>Check for new claims</button>}</div>
+      {claims && claims.length > 0 && <dl className="stats">{STAGES.map(st => <div key={st}><dt>{STAGE_NAME[st]}</dt><dd>{claims.filter(c => c.stage === st).length}</dd></div>)}</dl>}
       <p role="alert" className="err">{err}</p>
       {!claims ? <p className="empty">Loading claims…</p>
         : claims.length === 0 ? <p className="empty">No claims are waiting for review.</p>
         : claims.map(c => <ClaimCard key={c.id} c={c} reload={reload} />)}
-      {claims && <button className="textlink" onClick={reload}>Check for new claims</button>}
     </Shell>
   )
 }
@@ -167,7 +192,7 @@ export function Partner() {
   useEffect(() => { if (me?.partnerFirm) reload() }, [me])
   const out = async () => { await api.signOut(); setMe(undefined); setData(undefined); setMsg('') }
   const T = 'Vault for partners'
-  if (!me) return <Shell title={T} onOut={out}><StaffSignIn title="Partner sign-in" onDone={setMe} /></Shell>
+  if (!me) return <Shell title={T} onOut={out}><StaffSignIn title="Partner sign-in" kind="partner" onDone={setMe} /></Shell>
   if (!me.partnerFirm) return <Shell title={T} me={me} onOut={out}><h1>Partner dashboard</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault partner.</b> Sign out and use your firm's registered number.</span></p></Shell>
   const invite = async (text: string) => {
     setErr(''); setMsg('')
@@ -183,7 +208,7 @@ export function Partner() {
   const active = clients.filter(c => c.status === 'active')
   return (
     <Shell title={T} me={me} onOut={out}>
-      <h1>{me.partnerFirm}</h1>
+      <div className="pagehead"><h1>{me.partnerFirm}</h1>{data && <button className="btn ghost small" onClick={reload}>Refresh</button>}</div>
       <p className="privacy"><Icon n="lock" size={18} />You see who has allowed you and how many renewals are due, never what is inside a vault.</p>
       <dl className="stats">
         <div><dt>Clients invited</dt><dd>{clients.length}</dd></div>
@@ -200,9 +225,8 @@ export function Partner() {
               </table>
             </div>
           )}
-          {data && <button className="textlink" onClick={reload}>Refresh</button>}
         </section>
-        <section aria-label="Invite clients">
+        <section aria-label="Invite clients" className="panel">
           <form className="stack" onSubmit={async e => { e.preventDefault(); const t = e.currentTarget.elements.namedItem('phones') as HTMLTextAreaElement; await invite(t.value); t.value = '' }}>
             <label className="field"><span>Invite clients</span>
               <textarea name="phones" rows={5} required placeholder={'9820012345\n9833398765'} />
