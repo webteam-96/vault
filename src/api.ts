@@ -51,7 +51,7 @@ const UNREACHABLE = 'Cannot reach Vault. Check your connection and try again.'
 async function send(method: string, path: string, body?: unknown) {
   let r: Response
   try {
-    r = DEMO ? await (await import('./fake')).handle(method, path, body, token) : await fetch('/api' + path, {
+    r = import.meta.env.VITE_DEMO === '1' ? await (await import('./fake')).handle(method, path, body, token) : await fetch('/api' + path, {
       method,
       headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
       body: body ? JSON.stringify(body) : undefined,
