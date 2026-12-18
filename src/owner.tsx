@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addDays, fmt, go, inDays, names, reminders, rupee, TODAY, useStore, whoText, type Item, type Who } from './store'
 import { Count, DarkSwitch, Doc, Field, Icon, Otp, Screen, Seal, SealAnim, Tile } from './ui'
-import { answerPartner, deleteAccount, deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, requestDeleteCode, startSession, verifyCode } from './api'
+import { DEMO, NO_SMS, answerPartner, deleteAccount, deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, requestDeleteCode, startSession, verifyCode } from './api'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
 import { openDemo } from './demo'
@@ -31,7 +31,7 @@ export function Welcome() {
   return (
     <Screen tone="welcome" foot={signedIn ? <a className="btn light" href="#/home">Open my vault</a> : <>
       <a className="btn light" href="#/signup">Get started</a>
-      {import.meta.env.DEV && <button className="btn onblue" disabled={busy} onClick={demo}>{busy ? 'Filling the sample vault…' : 'See a demo with sample data'}</button>}
+      {(import.meta.env.DEV || DEMO) && <button className="btn onblue" disabled={busy} onClick={demo}>{busy ? 'Filling the sample vault…' : 'See a demo with sample data'}</button>}
       <p role="alert" className="err">{err}</p>
     </>}>
       <Seal size={104} />
@@ -68,7 +68,7 @@ export function SignUp() {
       {sent && (
         <Otp to={'+91 ' + phone} label="Continue" onResend={send}
           verify={async code => { const r = await verifyCode(phone, code); go(r.hasKeys ? '/unlock' : '/secure') }}
-          hint={devCode && <>Development build: no SMS is sent. Your code is <b>{devCode}</b>.</>} />
+          hint={devCode && <>{NO_SMS} Your code is <b>{devCode}</b>.</>} />
       )}
     </Screen>
   )
@@ -281,7 +281,7 @@ export function DeleteAccount() {
       <p className="lead"><b>This deletes your vault forever.</b></p>
       <p>{n(s.items.length, 'item', 'items')}, {n(s.members.length, 'family member', 'family members')} and {n(s.loans.length, 'loan', 'loans')} are removed. Your family will never receive what you left for them. No one at Vault can bring it back.</p>
       {!sent ? <button className="btn danger" onClick={send}>Send me a code to delete</button>
-        : <Otp to="your mobile number" label="Delete my account forever" onResend={send} hint={devCode && <>Development build: no SMS is sent. Your code is <b>{devCode}</b>.</>}
+        : <Otp to="your mobile number" label="Delete my account forever" onResend={send} hint={devCode && <>{NO_SMS} Your code is <b>{devCode}</b>.</>}
             verify={async code => { await deleteAccount(code); await leave(); go('/welcome') }} />}
       <p role="alert" className="err">{err}</p>
     </Screen>

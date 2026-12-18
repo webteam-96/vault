@@ -80,3 +80,15 @@ On the mobile app's Welcome screen press "See a demo with sample data". It opens
 with 6 papers, 3 family members and 5 loans. The data is real and saved in the local database; pressing the button
 again opens the same account. The button exists only when you run the app with `npx vite` (development).
 To sign in to it by hand: mobile 9811100021, password `demo vault 2026`.
+
+## The demo build (no server)
+
+`npm run build:demo` writes a version of both apps into `docs/` that needs no API and no database. Every call is
+answered inside the browser by `src/fake.ts`, which follows the same rules as the real API and keeps its data in the
+browser's localStorage. It starts with sample claims, clients and a shared paper; "See a demo with sample data" on the
+Welcome screen adds a full sample owner. "Reset the demo data" in the screen list starts it again.
+
+- Try it locally: serve the `docs` folder with any static server, or run `npx vite --mode demo`.
+- Put it online: `docs/` is ready for GitHub Pages (Settings, Pages, branch `master`, folder `/docs`).
+- Sign-in numbers are the same: reviewers 9000000001 and 9000000002, partner 9000000011. Codes show on screen.
+- The normal build (`npm run build`) does not contain the fake server.

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { useStore } from './store'
 import { Icon, Screen, Seal } from './ui'
-import { restoreSession } from './api'
+import { DEMO, restoreSession } from './api'
 import * as O from './owner'
 import * as L from './loans'
 import * as F from './family'
@@ -99,7 +99,8 @@ export function App({ app }: { app: keyof typeof APPS }) {
           <div className="brand"><Seal size={28} /><b>Vault</b><span>{A.name}</span>
             <button className="close" onClick={() => setOpen(false)} aria-label="Close screen list"><Icon n="x" /></button>
           </div>
-          <p className="navnote">Everything here is real and saved on the server.</p>
+          <p className="navnote">{DEMO ? 'This is a demo. The data is made up and is kept only in this browser.' : 'Everything here is real and saved on the server.'}</p>
+          {DEMO && <button className="navnote resetdemo" onClick={async () => { (await import('./fake')).reset(); indexedDB.deleteDatabase('vault'); location.hash = A.home; location.reload() }}>Reset the demo data</button>}
           {A.roles.map(role => (
             <section key={role}>
               <h2>{role}</h2>

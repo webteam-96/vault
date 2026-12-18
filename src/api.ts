@@ -3,6 +3,10 @@ import type { KeyBundle, Keys, Wrapped } from './crypto'
 // The session (token and unlocked keys) is kept in IndexedDB so a reload does not sign the owner out.
 // The keys are stored as non-exportable CryptoKey objects: this origin can use them, nothing can read them out.
 type Session = Keys & { token: string }
+
+// The demo build (npm run build:demo) has no server: every call below is answered inside the browser by fake.ts.
+export const DEMO = import.meta.env.VITE_DEMO === '1'
+export const NO_SMS = DEMO ? 'Demo: no SMS is sent.' : 'Development build: no SMS is sent.'
 let token = ''
 export let keys: Keys | undefined
 
@@ -47,7 +51,7 @@ const UNREACHABLE = 'Cannot reach Vault. Check your connection and try again.'
 async function send(method: string, path: string, body?: unknown) {
   let r: Response
   try {
-    r = await fetch('/api' + path, {
+    r = DEMO ? await (await import('./fake')).handle(method, path, body, token) : await fetch('/api' + path, {
       method,
       headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
       body: body ? JSON.stringify(body) : undefined,

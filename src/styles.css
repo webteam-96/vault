@@ -515,3 +515,5 @@ label.row { cursor: pointer; }
   .claim, .panel { padding: 18px; }
   .track { font-size: 12px; }
 }
+
+.resetdemo { display: block; min-height: 36px; padding: 0 12px; background: none; border: 1px solid #c9a3aa; border-radius: 8px; color: #f6e4e0; }

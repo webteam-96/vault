@@ -180,7 +180,7 @@ export function BConfirm({ link: param }: { link: string }) {
         {l.note && <div><dt>Note</dt><dd>{l.note}</dd></div>}
       </dl>
       {sent
-        ? <Otp to={'+91 ' + l.phone} label="Confirm" onResend={send} hint={devCode && <>Development build: no SMS is sent. Your code is <b>{devCode}</b>.</>}
+        ? <Otp to={'+91 ' + l.phone} label="Confirm" onResend={send} hint={devCode && <>{api.NO_SMS} Your code is <b>{devCode}</b>.</>}
             verify={async code => { await api.linkConfirm(x.link, code); go('/b/confirmed/' + x.link) }} />
         : <><p role="alert" className="err">{err}</p><button className="btn" disabled={busy} onClick={send}>{busy ? 'Sending…' : `Send a code to +91 ${l.phone}`}</button></>}
       <a className="textlink" href={'#/b/dispute/' + x.link}>Something's wrong</a>

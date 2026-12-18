@@ -1,0 +1,428 @@
+// The demo build's server. It runs inside the browser and keeps everything in localStorage, so the mobile app and
+// the web application (two pages, one origin) share the same data with no backend at all.
+// It follows the rules of the real API in api/Vault.Api: same paths, same answers, same refusals. It is loaded only
+// when the app is built with VITE_DEMO=1 (npm run build:demo); the normal build never includes this file.
+// ponytail: no 5-codes-an-hour limit and no audit trail here, because a demo has neither an attacker nor an auditor.
+
+const REVIEWERS = ['9000000001', '9000000002']
+const PARTNERS: Record<string, string> = { '9000000011': 'Mehta and Rao, Chartered Accountants' }
+const MAX_FILE = 1024 * 1024 // localStorage holds about 5 MB in all
+
+type Access = { id: string; wrappedKey?: string | null }
+type User = { id: string; phone: string; keyBundle?: Record<string, unknown>; name?: string }
+type Member = { id: string; ownerId: string; name: string; relation: string; phone: string }
+type Item = {
+  id: string; ownerId: string; tab: string; kind: string; sealed: boolean; who: string; body: string; wrappedKey: string | null
+  reminder: string | null; fileName: string | null; fileType: string | null; file: string | null; at: string; access: Access[]
+}
+type Loan = {
+  id: string; ownerId: string; ownerName: string; dir: string; person: string; phone: string; amount: number; date: string; note: string | null
+  link: string; status: string; dispute: string | null; reminder: string | null; createdAt: string; answeredAt: string | null; repaidAt: string | null
+}
+type Claim = {
+  id: string; ownerId: string; memberId: string; dateOfDeath: string; certName: string; certType: string; cert: string; raisedAt: string; reviewAt: string
+  status: string; certVerified: boolean; needsMore: boolean; releaseAt: string | null; paused: boolean
+  approvals: { phone: string; at: string }[]; agreed: string[]; documents: { id: number; name: string; type: string; file: string }[]
+}
+type Client = { id: number; partnerPhone: string; phone: string; status: string; invitedAt: string }
+type Db = {
+  users: User[]; sessions: Record<string, string>; otps: Record<string, { code: string; exp: number; tries: number }>
+  members: Member[]; items: Item[]; loans: Loan[]; release: Record<string, { days: number; trusted: string[] }>; claims: Claim[]; clients: Client[]; n: number
+}
+
+const KEY = 'vault-demo'
+const id = () => crypto.randomUUID()
+const iso = (daysFromNow = 0) => new Date(Date.now() + daysFromNow * 864e5).toISOString()
+const dateIn = (days = 0) => new Date(Date.now() + days * 864e5 + 5.5 * 36e5).toISOString().slice(0, 10) // India time, like the server
+const mask = (p: string) => p.slice(0, 2) + '••••••' + p.slice(-2)
+const isMobile = (p: unknown): p is string => typeof p === 'string' && /^[6-9]\d{9}$/.test(p)
+const isDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d))
+const size = (b64: string) => Math.floor(b64.length * 3 / 4)
+const stage = (c: Claim) =>
+  c.status !== 'open' ? c.status
+  : c.releaseAt ? (!c.paused && Date.now() >= Date.parse(c.releaseAt) ? 'released' : 'waiting')
+  : Date.now() >= Date.parse(c.reviewAt) ? 'review' : 'raised'
+
+/** A sample certificate, so a reviewer has something to open. */
+const cert = (name: string, date: string) => btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="760" font-family="Georgia,serif"><rect width="600" height="760" fill="#fbfaf5"/><rect x="18" y="18" width="564" height="724" fill="none" stroke="#8e1b2b" stroke-width="3"/><text x="300" y="96" font-size="30" text-anchor="middle" fill="#2c1019">Certificate of Death</text><text x="300" y="128" font-size="15" text-anchor="middle" fill="#7a5d65">Sample document for the Vault demo</text><text x="70" y="220" font-size="19" fill="#2c1019">Name of the deceased: ${name}</text><text x="70" y="264" font-size="19" fill="#2c1019">Date of death: ${date}</text><text x="70" y="308" font-size="19" fill="#2c1019">Place of death: Pune, Maharashtra</text><text x="70" y="352" font-size="19" fill="#2c1019">Registration number: D-2026-04417</text><circle cx="470" cy="610" r="52" fill="#8e1b2b"/><text x="470" y="617" font-size="15" text-anchor="middle" fill="#fff">REGISTRAR</text></svg>`)
+
+function seed(): Db {
+  const db: Db = { users: [], sessions: {}, otps: {}, members: [], items: [], loans: [], release: {}, claims: [], clients: [], n: 1 }
+  const owner = (name: string, phone: string, days: number, family: [string, string, string][]) => {
+    const u = { id: id(), phone, name }
+    db.users.push(u)
+    const ms = family.map(([n, relation, p]) => ({ id: id(), ownerId: u.id, name: n, relation, phone: p }))
+    db.members.push(...ms)
+    db.release[u.id] = { days, trusted: ms.slice(0, 2).map(m => m.id) }
+    return { u, ms }
+  }
+  const paper = (ownerId: string, title: string, type: string, renewsIn: number | null, who = 'me', access: Access[] = []) => db.items.push({
+    id: id(), ownerId, tab: 'family', kind: 'note', sealed: false, who, wrappedKey: null, reminder: renewsIn === null ? null : dateIn(renewsIn),
+    body: JSON.stringify({ title, type, fields: [['Note', 'Sample paper for the demo.']], raw: { date: renewsIn === null ? '' : dateIn(renewsIn), amount: '', note: 'Sample paper for the demo.' } }),
+    fileName: null, fileType: null, file: null, at: iso(-20), access,
+  })
+  const claim = (o: ReturnType<typeof owner>, raisedDaysAgo: number, more: Partial<Claim>, agreed = 2) => db.claims.push({
+    id: id(), ownerId: o.u.id, memberId: o.ms[0].id, dateOfDeath: dateIn(-raisedDaysAgo - 2), certName: 'death-certificate.svg', certType: 'image/svg+xml',
+    cert: cert(o.u.name!, dateIn(-raisedDaysAgo - 2)), raisedAt: iso(-raisedDaysAgo), reviewAt: iso(3 - raisedDaysAgo), status: 'open', certVerified: false, needsMore: false,
+    releaseAt: null, paused: false, approvals: [], agreed: o.ms.slice(0, agreed).map(m => m.id), documents: [], ...more,
+  })
+  const both = (daysAgo: number) => REVIEWERS.map(phone => ({ phone, at: iso(-daysAgo) }))
+
+  // The sample owner from "See a demo" (9811100021) is this person's brother and this firm's invited client.
+  const ramesh = owner('Ramesh Kulkarni', '9822000001', 14, [['Anita Kulkarni', 'Wife', '9822000011'], ['Rohan Kulkarni', 'Son', '9822000012'], ['Mahesh Joshi', 'Brother', '9811100021']])
+  paper(ramesh.u.id, 'Family land papers, Satara', 'Property paper', null, 'now', [{ id: ramesh.ms[2].id }])
+  paper(ramesh.u.id, 'Car insurance', 'Insurance policy', 8)
+  paper(ramesh.u.id, 'Term policy', 'Insurance policy', 19)
+  const lata = owner('Lata Deshmukh', '9822000002', 7, [['Vivek Deshmukh', 'Son', '9822000021'], ['Neha Deshmukh', 'Daughter', '9822000022']])
+  paper(lata.u.id, 'Health insurance', 'Insurance policy', 12)
+  claim(lata, 0, {}, 1)
+  const suresh = owner('Suresh Nair', '9822000003', 14, [['Priya Nair', 'Wife', '9822000031'], ['Arjun Nair', 'Son', '9822000032'], ['Meena Pillai', 'Sister', '9822000033']])
+  claim(suresh, 5, {})
+  const farida = owner('Farida Shaikh', '9822000004', 30, [['Imran Shaikh', 'Son', '9822000041'], ['Sana Shaikh', 'Daughter', '9822000042']])
+  claim(farida, 6, { certVerified: true, approvals: [{ phone: REVIEWERS[1], at: iso(-1) }] }, 1)
+  const gopal = owner('Gopal Iyer', '9822000005', 14, [['Shanta Iyer', 'Wife', '9822000051'], ['Karthik Iyer', 'Son', '9822000052']])
+  claim(gopal, 12, { certVerified: true, approvals: both(5), releaseAt: iso(9) })
+  const kamala = owner('Kamala Reddy', '9822000006', 7, [['Ravi Reddy', 'Son', '9822000061'], ['Divya Reddy', 'Daughter', '9822000062']])
+  claim(kamala, 20, { certVerified: true, approvals: both(10), releaseAt: iso(-3) })
+
+  const firm = Object.keys(PARTNERS)[0]
+  const client = (phone: string, status: string, daysAgo: number) => db.clients.push({ id: db.n++, partnerPhone: firm, phone, status, invitedAt: iso(-daysAgo) })
+  client(ramesh.u.phone, 'active', 40); client(lata.u.phone, 'active', 33); client(gopal.u.phone, 'active', 21)
+  client('9811100021', 'invited', 2); client('9833300007', 'invited', 9); client('9833300008', 'invited', 15); client('9833300009', 'declined', 26)
+  return db
+}
+
+let db: Db | undefined
+const load = (): Db => db ??= JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? seed()
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* storage is full: the change lasts until this page closes */ } }
+
+class Refuse extends Error { constructor(public status: number, public data: unknown) { super('refused') } }
+const no = (status: number, detail?: string): never => { throw new Refuse(status, detail ? { detail } : null) }
+const bytes = (b64: string | null | undefined) => b64 ? Uint8Array.from(atob(b64), c => c.charCodeAt(0)) : no(404)
+
+function issue(d: Db, key: string) {
+  const code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0')
+  d.otps[key] = { code, exp: Date.now() + 5 * 60e3, tries: 3 }
+  return { devCode: code }
+}
+function check(d: Db, key: string, code: unknown) {
+  const o = d.otps[key]
+  if (!o || o.exp < Date.now() || o.tries <= 0) throw new Refuse(400, { error: 'This code has expired. Ask for a new one.', triesLeft: 0 })
+  if (o.code !== code) { o.tries--; save(); throw new Refuse(400, { error: 'That code is not right.', triesLeft: o.tries }) }
+  o.tries = 0
+}
+
+type B = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+type Ctx = { d: Db; me: User; b: B; a: string[] }
+type Route = [method: string, path: RegExp, run: (c: Ctx) => unknown, open?: boolean]
+const ID = '([^/]+)'
+
+const nameOf = (d: Db, userId: string) => { const u = d.users.find(x => x.id === userId)!; return u.name ?? 'The owner of +91 ' + mask(u.phone) }
+const setName = (me: User, name: unknown) => { if (typeof name === 'string' && name.trim() && name.trim().length <= 80) me.name = name.trim() }
+const mine = <T extends { id: string; ownerId: string }>(rows: T[], me: User, rowId: string) => rows.find(r => r.id === rowId && r.ownerId === me.id) ?? no(404)
+const latest = (d: Db, ownerId: string) => d.claims.filter(c => c.ownerId === ownerId).sort((x, y) => y.raisedAt.localeCompare(x.raisedAt))[0]
+const openClaim = (d: Db, me: User) => { const c = d.claims.filter(x => x.ownerId === me.id && x.status === 'open').sort((x, y) => y.raisedAt.localeCompare(x.raisedAt))[0]; return c && stage(c) !== 'released' ? c : undefined }
+const days = (d: Db, ownerId: string) => d.release[ownerId]?.days ?? 14
+const trusted = (d: Db, ownerId: string) => d.release[ownerId]?.trusted ?? []
+const reviewer = (c: Ctx) => { if (!REVIEWERS.includes(c.me.phone)) no(403); return c.d.claims.find(x => x.id === c.a[0]) ?? no(404) }
+const fileOf = (file: unknown) => {
+  if (file == null) return null
+  if (typeof file !== 'string' || !/^[A-Za-z0-9+/]*=*$/.test(file)) return no(400, 'The file did not arrive intact.')
+  if (size(file) > MAX_FILE) return no(400, 'In this demo, files can be up to 1 MB.')
+  return file
+}
+function accessProblem(c: Ctx, who: unknown, members: Access[] = []) {
+  if (who !== 'me' && who !== 'now' && who !== 'after') no(400, 'Choose who sees this item.')
+  if (who === 'me') { if (members.length) no(400, 'An item only you see cannot name family members.'); return }
+  if (!members.length) no(400, 'Pick at least one family member.')
+  if (new Set(members.map(m => m.id)).size !== members.length) no(400, 'A family member is listed twice.')
+  if (!members.every(m => c.d.members.some(x => x.id === m.id && x.ownerId === c.me.id))) no(400, 'One of these people is not in your family list.')
+}
+
+const routes: Route[] = [
+  // Sign-in
+  ['POST', /^\/auth\/otp$/, ({ d, b }) => isMobile(b.phone) ? issue(d, b.phone) : no(400, 'Enter a 10-digit Indian mobile number.'), true],
+  ['POST', /^\/auth\/verify$/, ({ d, b }) => {
+    check(d, b.phone ?? '', b.code)
+    let u = d.users.find(x => x.phone === b.phone)
+    const isNew = !u
+    if (!u) d.users.push(u = { id: id(), phone: b.phone })
+    const token = id() + id()
+    d.sessions[token] = u.id
+    return { token, isNew, hasKeys: !!u.keyBundle }
+  }, true],
+  ['DELETE', /^\/auth\/session$/, () => undefined],
+
+  // Account
+  ['GET', /^\/me$/, ({ me }) => ({ phone: me.phone, hasKeys: !!me.keyBundle, name: me.name ?? null, isReviewer: REVIEWERS.includes(me.phone), partnerFirm: PARTNERS[me.phone] ?? null })],
+  ['GET', /^\/me\/keys$/, ({ me }) => me.keyBundle ?? no(404)],
+  ['PUT', /^\/me\/keys$/, ({ me, b }) => { if (me.keyBundle) no(409, 'Keys are already set for this account.'); me.keyBundle = b }],
+  ['PUT', /^\/me\/keys\/password$/, ({ me, b }) => { if (!me.keyBundle) no(409, 'Set up your keys first.'); me.keyBundle!.password = { salt: b.salt, iv: b.iv, key: b.key } }],
+  ['POST', /^\/me\/delete-code$/, ({ d, me }) => issue(d, 'delete:' + me.id)],
+  ['POST', /^\/me\/delete$/, ({ d, me, b }) => {
+    check(d, 'delete:' + me.id, b.code)
+    if (d.claims.some(c => c.ownerId === me.id && c.status === 'open')) { save(); no(409, 'Someone has reported your death. Cancel that claim before deleting your account.') }
+    const gone = <T extends { ownerId: string }>(rows: T[]) => rows.filter(r => r.ownerId !== me.id)
+    d.claims = gone(d.claims); d.items = gone(d.items); d.members = gone(d.members); d.loans = gone(d.loans)
+    delete d.release[me.id]
+    d.clients = d.clients.filter(p => p.phone !== me.phone)
+    d.users = d.users.filter(u => u.id !== me.id)
+    for (const t of Object.keys(d.sessions)) if (d.sessions[t] === me.id) delete d.sessions[t]
+  }],
+
+  // Family members
+  ['GET', /^\/members$/, ({ d, me }) => d.members.filter(m => m.ownerId === me.id).map(m => {
+    const pk = (d.users.find(u => u.phone === m.phone)?.keyBundle?.identity as { publicKey?: unknown } | undefined)?.publicKey ?? null
+    return { id: m.id, name: m.name, relation: m.relation, phone: m.phone, joined: !!pk, publicKey: pk }
+  })],
+  ['POST', /^\/members$/, ({ d, me, b }) => {
+    const name = String(b.name ?? '').trim(), relation = String(b.relation ?? '').trim()
+    if (!name || name.length > 80) no(400, 'Enter their name.')
+    if (!relation || relation.length > 40) no(400, 'Choose their relationship to you.')
+    if (!isMobile(b.phone)) no(400, 'Enter a 10-digit Indian mobile number.')
+    if (b.phone === me.phone) no(400, 'That is your own number.')
+    if (d.members.some(m => m.ownerId === me.id && m.phone === b.phone)) no(409, 'This person is already in your family list.')
+    const m = { id: id(), ownerId: me.id, name, relation, phone: b.phone as string }
+    d.members.push(m)
+    setName(me, b.yourName)
+    return { id: m.id }
+  }],
+
+  // Items
+  ['GET', /^\/items$/, ({ d, me }) => d.items.filter(i => i.ownerId === me.id).sort((x, y) => y.at.localeCompare(x.at)).map(({ file, access, ownerId, at, ...i }) => ({ ...i, hasFile: !!file, createdAt: at, members: access.map(x => ({ id: x.id, hasKey: !!x.wrappedKey })) }))],
+  ['POST', /^\/items$/, c => {
+    const { d, me, b } = c
+    if (b.tab !== 'family' && b.tab !== 'business') no(400, 'Choose Family or Business.')
+    if (!['photo', 'file', 'note'].includes(b.kind)) no(400, 'Unknown kind of item.')
+    if (typeof b.body !== 'string' || !b.body || b.body.length > 20000) no(400, 'The item has no details, or too many.')
+    if (b.sealed && !b.wrappedKey) no(400, 'A sealed item must carry its wrapped key.')
+    if (b.sealed && b.reminder != null) no(400, 'A sealed item cannot have a reminder, because Vault cannot read it.')
+    if (!b.sealed && b.wrappedKey != null) no(400, 'Only sealed items carry a key.')
+    if (b.reminder != null && !isDate(b.reminder)) no(400, 'The reminder date is not valid.')
+    accessProblem(c, b.who, b.members)
+    const item: Item = {
+      id: id(), ownerId: me.id, tab: b.tab, kind: b.kind, sealed: !!b.sealed, who: b.who, body: b.body, wrappedKey: b.wrappedKey ?? null, reminder: b.reminder ?? null,
+      fileName: b.fileName ?? null, fileType: b.fileType ?? null, file: fileOf(b.file), at: iso(), access: (b.members ?? []).map((m: Access) => ({ id: m.id, wrappedKey: m.wrappedKey ?? null })),
+    }
+    d.items.push(item)
+    return { id: item.id }
+  }],
+  ['GET', new RegExp(`^/items/${ID}/file$`), ({ d, me, a }) => bytes(mine(d.items, me, a[0]).file)],
+  ['PUT', new RegExp(`^/items/${ID}$`), ({ d, me, a, b }) => {
+    const i = mine(d.items, me, a[0])
+    if (b.tab !== 'family' && b.tab !== 'business') no(400, 'Choose Family or Business.')
+    if (typeof b.body !== 'string' || !b.body || b.body.length > 20000) no(400, 'The item has no details, or too many.')
+    if (i.sealed && b.reminder != null) no(400, 'A sealed item cannot have a reminder, because Vault cannot read it.')
+    if (b.reminder != null && !isDate(b.reminder)) no(400, 'The reminder date is not valid.')
+    Object.assign(i, { tab: b.tab, body: b.body, reminder: b.reminder ?? null })
+  }],
+  ['DELETE', new RegExp(`^/items/${ID}$`), ({ d, me, a }) => { const i = mine(d.items, me, a[0]); d.items = d.items.filter(x => x !== i) }],
+  ['PUT', new RegExp(`^/items/${ID}/access$`), c => {
+    const i = mine(c.d.items, c.me, c.a[0])
+    accessProblem(c, c.b.who, c.b.members)
+    i.who = c.b.who
+    i.access = (c.b.members ?? []).map((m: Access) => ({ id: m.id, wrappedKey: m.wrappedKey ?? null }))
+  }],
+
+  // Loans
+  ['GET', /^\/loans$/, ({ d, me }) => d.loans.filter(l => l.ownerId === me.id).sort((x, y) => y.createdAt.localeCompare(x.createdAt)).map(({ link, ownerId, ownerName, ...l }) => l)],
+  ['POST', /^\/loans$/, ({ d, me, b }) => {
+    const person = String(b.person ?? '').trim(), yourName = String(b.yourName ?? '').trim()
+    if (b.dir !== 'lent' && b.dir !== 'borrowed') no(400, 'Choose whether you lent or borrowed.')
+    if (!person || person.length > 80) no(400, "Enter the other person's name.")
+    if (!yourName || yourName.length > 80) no(400, 'Enter your name, so they know who is asking.')
+    if (!isMobile(b.phone)) no(400, 'Enter a 10-digit Indian mobile number.')
+    if (!(b.amount >= 1 && b.amount <= 1e9)) no(400, 'Enter the amount in rupees.')
+    if (!isDate(b.date) || b.date > dateIn()) no(400, 'Enter the date of the loan. It cannot be in the future.')
+    if (String(b.note ?? '').length > 500) no(400, 'Keep the note under 500 characters.')
+    if (b.phone === me.phone) no(400, 'That is your own number.')
+    const loan: Loan = {
+      id: id(), ownerId: me.id, ownerName: yourName, dir: b.dir, person, phone: b.phone, amount: Number(b.amount), date: b.date, note: String(b.note ?? '').trim() || null,
+      link: id().replace(/-/g, '').slice(0, 24), status: 'waiting', dispute: null, reminder: null, createdAt: iso(), answeredAt: null, repaidAt: null,
+    }
+    d.loans.push(loan)
+    setName(me, yourName)
+    return { id: loan.id, link: loan.link }
+  }],
+  ['PUT', new RegExp(`^/loans/${ID}/reminder$`), ({ d, me, a, b }) => {
+    const l = mine(d.loans, me, a[0])
+    if (b.reminder != null && !isDate(b.reminder)) no(400, 'The reminder date is not valid.')
+    l.reminder = b.reminder ?? null
+  }],
+  ['PUT', new RegExp(`^/loans/${ID}/repaid$`), ({ d, me, a, b }) => { const l = mine(d.loans, me, a[0]); l.repaidAt = b.repaid ? l.repaidAt ?? iso() : null }],
+  ['DELETE', new RegExp(`^/loans/${ID}$`), ({ d, me, a }) => { const l = mine(d.loans, me, a[0]); d.loans = d.loans.filter(x => x !== l) }],
+
+  // The other person's side of a loan: no account, only the link
+  ['GET', new RegExp(`^/l/${ID}$`), ({ d, a }) => {
+    const l = d.loans.find(x => x.link === a[0]) ?? no(404)
+    return { ownerName: l.ownerName, person: l.person, dir: l.dir, amount: l.amount, date: l.date, note: l.note, status: l.status, phone: mask(l.phone) }
+  }, true],
+  ['POST', new RegExp(`^/l/${ID}/(otp|confirm|dispute)$`), ({ d, a, b }) => {
+    const l = d.loans.find(x => x.link === a[0]) ?? no(404)
+    if (l.status !== 'waiting') no(409, 'This loan has already been answered.')
+    if (a[1] === 'otp') return issue(d, 'loan:' + l.id)
+    if (a[1] === 'confirm') { check(d, 'loan:' + l.id, b.code); l.status = 'confirmed' }
+    else {
+      const reason = String(b.reason ?? '').trim(), note = String(b.note ?? '').trim()
+      if (!reason || reason.length > 100 || note.length > 500) no(400, 'Say what is wrong.')
+      l.status = 'disputed'; l.dispute = note ? `${reason} ${note}` : reason
+    }
+    l.answeredAt = iso()
+  }, true],
+
+  // Release settings and the owner's side of a claim
+  ['GET', /^\/release$/, ({ d, me }) => ({ days: days(d, me.id), trusted: trusted(d, me.id) })],
+  ['PUT', /^\/release$/, ({ d, me, b }) => {
+    const ids = [...new Set<string>(b.trusted ?? [])]
+    if (![7, 14, 30].includes(b.days)) no(400, 'Choose a waiting period of 7, 14 or 30 days.')
+    if (ids.length < 2 || ids.length > 3) no(400, 'Pick 2 or 3 trusted people.')
+    if (!ids.every(x => d.members.some(m => m.id === x && m.ownerId === me.id))) no(400, 'One of these people is not in your family list.')
+    d.release[me.id] = { days: b.days, trusted: ids }
+  }],
+  ['GET', /^\/me\/claim$/, ({ d, me }) => {
+    const c = openClaim(d, me)
+    if (!c) return undefined
+    const m = d.members.find(x => x.id === c.memberId)!
+    return { id: c.id, stage: stage(c), claimantName: m.name, relation: m.relation, raisedAt: c.raisedAt, reviewAt: c.reviewAt, releaseAt: c.releaseAt, days: days(d, me.id) }
+  }],
+  ['POST', /^\/me\/claim\/cancel$/, ({ d, me }) => { (openClaim(d, me) ?? no(409, 'There is no open claim to cancel.')).status = 'cancelled' }],
+
+  // A signed-in person seen as a family member, matched by mobile number
+  ['GET', /^\/family$/, ({ d, me }) => d.members.filter(m => m.phone === me.phone).map(m => {
+    const c = latest(d, m.ownerId)
+    const released = !!c && stage(c) === 'released'
+    return {
+      memberId: m.id, relation: m.relation, ownerName: nameOf(d, m.ownerId), trusted: trusted(d, m.ownerId).includes(m.id), days: days(d, m.ownerId),
+      claim: c ? { id: c.id, stage: stage(c), mine: c.memberId === m.id, raisedAt: c.raisedAt, reviewAt: c.reviewAt, releaseAt: c.releaseAt, paused: c.paused, needsMore: c.needsMore, agreed: c.agreed.includes(m.id), agreedCount: c.agreed.length, claimantName: d.members.find(x => x.id === c.memberId)!.name } : null,
+      items: d.items.filter(i => i.ownerId === m.ownerId && i.access.some(x => x.id === m.id) && (i.who === 'now' || (released && i.who === 'after'))).sort((x, y) => y.at.localeCompare(x.at))
+        .map(i => ({ id: i.id, tab: i.tab, kind: i.kind, sealed: i.sealed, who: i.who, body: i.body, fileName: i.fileName, fileType: i.fileType, hasFile: !!i.file, wrappedKey: i.access.find(x => x.id === m.id)?.wrappedKey ?? null })),
+    }
+  })],
+  ['GET', new RegExp(`^/family/items/${ID}/file$`), ({ d, me, a }) => {
+    const i = d.items.find(x => x.id === a[0] && x.file && x.access.some(acc => d.members.some(m => m.id === acc.id && m.phone === me.phone && m.ownerId === x.ownerId))) ?? no(404)
+    const c = latest(d, i.ownerId)
+    if (i.who !== 'now' && !(i.who === 'after' && c && stage(c) === 'released')) no(404)
+    return bytes(i.file)
+  }],
+  ['POST', new RegExp(`^/family/${ID}/claim$`), ({ d, me, a, b }) => {
+    const m = d.members.find(x => x.id === a[0] && x.phone === me.phone) ?? no(404)
+    if (!isDate(b.dateOfDeath) || b.dateOfDeath > dateIn()) no(400, 'Enter the date of death. It cannot be in the future.')
+    if (!b.certName || !b.certType || !b.cert) no(400, 'Attach the death certificate.')
+    if (d.claims.some(c => c.ownerId === m.ownerId && c.status === 'open')) no(409, 'A claim for this person is already open.')
+    const c: Claim = {
+      id: id(), ownerId: m.ownerId, memberId: m.id, dateOfDeath: b.dateOfDeath, certName: b.certName, certType: b.certType, cert: fileOf(b.cert)!, raisedAt: iso(), reviewAt: iso(3),
+      status: 'open', certVerified: false, needsMore: false, releaseAt: null, paused: false, approvals: [], documents: [],
+      agreed: trusted(d, m.ownerId).includes(m.id) ? [m.id] : [], // reporting the death counts as agreeing
+    }
+    d.claims.push(c)
+    return { id: c.id }
+  }],
+  ['POST', new RegExp(`^/family/claims/${ID}/document$`), ({ d, me, a, b }) => {
+    const c = d.claims.find(x => x.id === a[0] && d.members.some(m => m.id === x.memberId && m.phone === me.phone)) ?? no(404)
+    if (!c.needsMore || stage(c) !== 'review') no(409, 'Vault has not asked for another document.')
+    if (!b.name || !b.type || !b.file) no(400, 'Attach the document.')
+    c.documents.push({ id: d.n++, name: b.name, type: b.type, file: fileOf(b.file)! })
+    c.needsMore = false
+  }],
+  ['POST', new RegExp(`^/family/claims/${ID}/agree$`), ({ d, me, a }) => {
+    const c = d.claims.find(x => x.id === a[0]) ?? no(404)
+    const m = d.members.find(x => x.ownerId === c.ownerId && x.phone === me.phone) ?? no(404)
+    if (!trusted(d, c.ownerId).includes(m.id)) no(403)
+    if (!['raised', 'review'].includes(stage(c))) no(409, 'This claim is no longer waiting for agreement.')
+    if (!c.agreed.includes(m.id)) c.agreed.push(m.id)
+  }],
+
+  // Vault reviewers: the claim and the certificate, never the vault
+  ['GET', /^\/review\/claims$/, ({ d, me }) => {
+    if (!REVIEWERS.includes(me.phone)) no(403)
+    return d.claims.filter(c => c.status === 'open').sort((x, y) => x.raisedAt.localeCompare(y.raisedAt)).map(c => {
+      const m = d.members.find(x => x.id === c.memberId)!
+      return {
+        id: c.id, stage: stage(c), ownerName: nameOf(d, c.ownerId), claimantName: m.name, relation: m.relation, dateOfDeath: c.dateOfDeath, raisedAt: c.raisedAt, reviewAt: c.reviewAt,
+        certName: c.certName, certType: c.certType, certVerified: c.certVerified, needsMore: c.needsMore, approvals: c.approvals.map(x => ({ reviewer: '+91 ' + mask(x.phone), at: x.at })),
+        approvedByMe: c.approvals.some(x => x.phone === me.phone), documents: c.documents.map(({ file, ...doc }) => doc), agreedCount: c.agreed.length,
+        trustedCount: trusted(d, c.ownerId).length, days: days(d, c.ownerId), releaseAt: c.releaseAt, paused: c.paused,
+      }
+    })
+  }],
+  ['GET', new RegExp(`^/review/claims/${ID}/certificate$`), c => bytes(reviewer(c).cert)],
+  ['GET', new RegExp(`^/review/claims/${ID}/documents/${ID}$`), c => bytes(reviewer(c).documents.find(x => String(x.id) === c.a[1])?.file)],
+  ['POST', new RegExp(`^/review/claims/${ID}/verify$`), c => {
+    const x = reviewer(c)
+    if (stage(x) !== 'review') no(409, 'This claim is not in review.')
+    x.certVerified = !!c.b.ok; x.needsMore = !c.b.ok
+  }],
+  ['POST', new RegExp(`^/review/claims/${ID}/approve$`), c => {
+    const x = reviewer(c)
+    if (stage(x) !== 'review') no(409, 'This claim is not in review.')
+    if (!x.certVerified) no(409, 'Verify the certificate first.')
+    if (x.approvals.some(p => p.phone === c.me.phone)) no(409, 'The second approval must come from a different reviewer.')
+    if (x.approvals.length === 1 && x.agreed.length < 2) no(409, 'Blocked until 2 trusted people agree.')
+    x.approvals.push({ phone: c.me.phone, at: iso() })
+    if (x.approvals.length === 2) x.releaseAt = iso(days(c.d, x.ownerId))
+  }],
+  ['POST', new RegExp(`^/review/claims/${ID}/pause$`), c => {
+    const x = reviewer(c)
+    if (stage(x) !== 'waiting') no(409, 'Only a claim in its waiting period can be paused.')
+    x.paused = !!c.b.paused
+  }],
+  ['POST', new RegExp(`^/review/claims/${ID}/skip-wait$`), c => {
+    const x = reviewer(c), st = stage(x)
+    if (st === 'raised') x.reviewAt = iso()
+    else if (st === 'waiting' && !x.paused) x.releaseAt = iso()
+    else no(409, 'There is no wait to skip.')
+  }],
+
+  // Partner firms, and the client's answer
+  ['GET', /^\/partner\/clients$/, ({ d, me }) => {
+    const firm = PARTNERS[me.phone] ?? no(403)
+    const from = dateIn(), to = dateIn(30)
+    const near = (r: string | null) => r != null && r >= from && r <= to
+    return {
+      firm, clients: d.clients.filter(p => p.partnerPhone === me.phone).sort((x, y) => y.id - x.id).map(p => {
+        // Until the person allows it, the firm is told nothing: not even whether the number uses Vault.
+        const u = p.status === 'active' ? d.users.find(x => x.phone === p.phone) : undefined
+        return { phone: p.phone, status: p.status === 'active' ? 'active' : 'invited', invitedAt: p.invitedAt, renewals: u ? d.items.filter(i => i.ownerId === u.id && near(i.reminder)).length + d.loans.filter(l => l.ownerId === u.id && near(l.reminder)).length : null }
+      }),
+    }
+  }],
+  ['POST', /^\/partner\/clients$/, ({ d, me, b }) => {
+    if (!PARTNERS[me.phone]) no(403)
+    const phones: string[] = Array.isArray(b.phones) ? b.phones : []
+    if (!phones.length || phones.length > 200) no(400, 'Send between 1 and 200 mobile numbers.')
+    const invalid = [...new Set(phones.filter(p => !isMobile(p) || p === me.phone))]
+    const good = phones.filter(p => !invalid.includes(p))
+    const have = d.clients.filter(p => p.partnerPhone === me.phone).map(p => p.phone)
+    const fresh = [...new Set(good)].filter(p => !have.includes(p))
+    d.clients.push(...fresh.map(phone => ({ id: d.n++, partnerPhone: me.phone, phone, status: 'invited', invitedAt: iso() })))
+    return { added: fresh.length, invalid, already: good.length - fresh.length }
+  }],
+  ['GET', /^\/me\/partners$/, ({ d, me }) => d.clients.filter(p => p.phone === me.phone && PARTNERS[p.partnerPhone]).map(p => ({ id: p.id, firm: PARTNERS[p.partnerPhone], status: p.status }))],
+  ['POST', new RegExp(`^/me/partners/${ID}$`), ({ d, me, a, b }) => { (d.clients.find(p => String(p.id) === a[0] && p.phone === me.phone) ?? no(404)).status = b.allow ? 'active' : 'declined' }],
+]
+
+/** Answers one request the way the real API would. */
+export async function handle(method: string, path: string, body: unknown, token: string): Promise<Response> {
+  await new Promise(r => setTimeout(r, 120)) // a server is never instant; this keeps the "Saving…" states honest
+  const d = load()
+  const json = (data: unknown, status: number) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
+  try {
+    for (const [m, re, run, open] of routes) {
+      const hit = m === method && re.exec(path)
+      if (!hit) continue
+      const me = d.users.find(u => u.id === d.sessions[token])
+      if (!open && !me) return json(null, 401)
+      if (method === 'DELETE' && path === '/auth/session') delete d.sessions[token]
+      const out = run({ d, me: me!, b: (body ?? {}) as B, a: hit.slice(1).map(decodeURIComponent) })
+      if (method !== 'GET') save()
+      return out instanceof Uint8Array ? new Response(out as BodyInit) : out === undefined ? new Response(null, { status: 204 }) : json(out, 200)
+    }
+    return json(null, 404)
+  } catch (e) {
+    if (e instanceof Refuse) return json(e.data, e.status)
+    throw e
+  }
+}
+
+/** Throws the demo's data away; the next request starts again from the sample data. */
+export function reset() { localStorage.removeItem(KEY); db = undefined }
