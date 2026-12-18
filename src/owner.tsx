@@ -31,7 +31,7 @@ export function Welcome() {
   return (
     <Screen tone="welcome" foot={signedIn ? <a className="btn light" href="#/home">Open my vault</a> : <>
       <a className="btn light" href="#/signup">Get started</a>
-      {(import.meta.env.DEV || DEMO) && <button className="btn onblue" disabled={busy} onClick={demo}>{busy ? 'Filling the sample vault…' : 'See a demo with sample data'}</button>}
+      {(import.meta.env.DEV || DEMO) && <button className="btn onblue" disabled={busy} onClick={demo}>{busy ? 'Opening the sample account…' : DEMO ? 'Open the sample account' : 'See a demo with sample data'}</button>}
       <p role="alert" className="err">{err}</p>
     </>}>
       <Seal size={104} />

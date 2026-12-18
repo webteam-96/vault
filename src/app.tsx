@@ -79,6 +79,8 @@ export function App({ app }: { app: keyof typeof APPS }) {
   const r = mine.find(x => h === x.path || h.startsWith(x.path + '/')) ?? mine.find(x => x.path === A.home)!
   const param = h.slice(r.path.length + 1)
   const web = app === 'web'
+  // The list of every screen is a building aid, not part of the product. Add ?screens to the address to see it.
+  const screens = new URLSearchParams(location.search).has('screens')
   useEffect(() => { document.title = `${r.title} | Vault ${A.name}` }, [r])
 
   const view = (
@@ -93,8 +95,8 @@ export function App({ app }: { app: keyof typeof APPS }) {
   )
   return (
     <MotionConfig reducedMotion="user">
-      <div className="stage">
-        <button className="strip" onClick={() => setOpen(true)} aria-expanded={open}><Icon n="list" size={18} />{r.n ? `${r.n}. ` : ''}{r.title}<span>All screens</span></button>
+      <div className={screens ? 'stage' : 'stage bare'}>
+        {screens && <><button className="strip" onClick={() => setOpen(true)} aria-expanded={open}><Icon n="list" size={18} />{r.n ? `${r.n}. ` : ''}{r.title}<span>All screens</span></button>
         <nav className={'nav' + (open ? ' open' : '')} aria-label="Prototype screens">
           <div className="brand"><Seal size={28} /><b>Vault</b><span>{A.name}</span>
             <button className="close" onClick={() => setOpen(false)} aria-label="Close screen list"><Icon n="x" /></button>
@@ -111,8 +113,8 @@ export function App({ app }: { app: keyof typeof APPS }) {
               </ol>
             </section>
           ))}
-          <a className="navnote other" href={A.other}>{A.otherName}</a>
-        </nav>
+          <a className="navnote other" href={A.other + '?screens'}>{A.otherName}</a>
+        </nav></>}
         <div className="floor">
           {web ? <div className="desk">{view}</div> : (
             <div className="phone">

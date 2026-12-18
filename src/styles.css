@@ -517,3 +517,10 @@ label.row { cursor: pointer; }
 }
 
 .resetdemo { display: block; min-height: 36px; padding: 0 12px; background: none; border: 1px solid #c9a3aa; border-radius: 8px; color: #f6e4e0; }
+
+/* Without the screen list (the default), only the product shows. */
+.stage.bare { grid-template-columns: 1fr; }
+.stage.bare .floor:has(.desk) { padding: 0; }
+.stage.bare .desk { border-radius: 0; }
+.staff .textlink { align-self: flex-start; padding: 0; }
+@media (max-width: 760px) { .stage.bare .floor { height: 100dvh; } }

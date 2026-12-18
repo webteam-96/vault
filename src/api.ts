@@ -6,7 +6,7 @@ type Session = Keys & { token: string }
 
 // The demo build (npm run build:demo) has no server: every call below is answered inside the browser by fake.ts.
 export const DEMO = import.meta.env.VITE_DEMO === '1'
-export const NO_SMS = DEMO ? 'Demo: no SMS is sent.' : 'Development build: no SMS is sent.'
+export const NO_SMS = DEMO ? '' : 'Development build: no SMS is sent.'
 let token = ''
 export let keys: Keys | undefined
 

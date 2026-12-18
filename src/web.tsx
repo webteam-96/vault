@@ -42,6 +42,7 @@ function StaffSignIn({ title, kind, onDone }: { title: string; kind: keyof typeo
       <p role="alert" className="err">{err}</p>
       {sent && <Otp to={'+91 ' + phone} label="Sign in" onResend={send} hint={devCode && <>{api.NO_SMS} Your code is <b>{devCode}</b>.</>}
         verify={async code => { await api.verifyCode(phone, code); onDone(await api.getMe()) }} />}
+      <a className="textlink quiet" href={kind === 'review' ? '#/partner' : '#/review'}>{kind === 'review' ? 'From a partner firm? Sign in here' : 'A Vault reviewer? Sign in here'}</a>
     </div>
     </div>
   )
@@ -98,7 +99,7 @@ function ClaimCard({ c, reload }: { c: api.ReviewClaim; reload: () => Promise<vo
     ['Owner alerted, no response', true, `Alerted in the app on ${when(c.raisedAt)}`],
     ['Trusted people agreed', c.agreedCount >= 2, c.trustedCount < 2 ? 'The owner picked no trusted people. Escalate to Vault support.' : `${Math.min(2, c.agreedCount)} of 2 have agreed`],
   ]
-  const skip = (import.meta.env.DEV || api.DEMO) && <button className="btn ghost" onClick={() => act(() => api.skipWait(c.id))}>{api.DEMO ? 'Demo' : 'Development'} only: skip the wait</button>
+  const skip = (import.meta.env.DEV || api.DEMO) && <button className="btn ghost" onClick={() => act(() => api.skipWait(c.id))}>{api.DEMO ? 'Skip the wait' : 'Development only: skip the wait'}</button>
   return (
     <article className="claim">
       <header className="claimhead">
