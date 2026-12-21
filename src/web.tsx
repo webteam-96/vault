@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { day, fmt } from './store'
 import * as api from './api'
 import { DarkSwitch, Field, Icon, Otp, Seal } from './ui'
@@ -103,18 +103,15 @@ function ClaimCard({ c, reload }: { c: api.ReviewClaim; reload: () => Promise<vo
   ]
   const skip = (import.meta.env.DEV || api.DEMO) && <button className="btn ghost" onClick={() => act(() => api.skipWait(c.id))}>{api.DEMO ? 'Skip the wait' : 'Development only: skip the wait'}</button>
   return (
-    <details className="claim" open={c.stage === 'review'}>
-      <summary>
+    <article className="claim">
       <header className="claimhead">
         <span className="initials">{initials(c.ownerName)}</span>
         <span className="grow"><h2>{c.ownerName}</h2><small>Death reported by {c.claimantName} ({c.relation.toLowerCase()}) on {when(c.raisedAt)}</small></span>
         <span className={'pill ' + STAGE_PILL[c.stage]}>{STAGE_NAME[c.stage]}{c.paused ? ', paused' : ''}</span>
-        <Icon n="next" size={20} />
       </header>
       <ol className="track" aria-label="Progress of this claim">
         {STAGES.map((st, i) => <li key={st} className={i < STAGES.indexOf(c.stage) ? 'done' : st === c.stage ? 'now' : ''} aria-current={st === c.stage ? 'step' : undefined}>{STAGE_NAME[st]}</li>)}
       </ol>
-      </summary>
       <div className="claimbody">
       {c.stage === 'raised' ? <>
         <p className="hint">The owner has been alerted and can cancel until {when(c.reviewAt)}. Review opens after that.</p>
@@ -154,56 +151,153 @@ function ClaimCard({ c, reload }: { c: api.ReviewClaim; reload: () => Promise<vo
       </>}
       <p role="alert" className="err">{err}</p>
       </div>
-    </details>
+    </article>
   )
 }
 
-function Shell({ title = 'Vault review', me, onOut, children }: { title?: string; me?: Me; onOut: () => void; children: ReactNode }) {
+function Shell({ title = 'Vault review', onOut, children }: { title?: string; me?: Me; onOut: () => void; children: ReactNode }) {
+  void onOut
   return (
     <div className="web">
       <header className="webbar">
         <span className="brandmark"><Seal size={36} /><b>{title}</b></span>
-        <span><label className="themesw">Dark mode <DarkSwitch /></label>{me && <><span className="who"><Icon n="lock" size={15} />{phone(me.phone)}</span><button className="btn ghost small" onClick={onOut}>Sign out</button></>}</span>
+        <span><label className="themesw">Dark mode <DarkSwitch /></label></span>
       </header>
       <main>{children}</main>
     </div>
   )
 }
 
+// The signed-in layout: a side menu on the left, the page on the right.
+type Nav = [key: string, label: string, icon: string, count?: number]
+function Dash({ role, me, onOut, nav, tab, onTab, children }: { role: string; me: Me; onOut: () => void; nav: Nav[]; tab: string; onTab: (t: string) => void; children: ReactNode }) {
+  return (
+    <div className="web dash">
+      <aside className="side">
+        <span className="brandmark"><Seal size={34} /><span><b>Vault</b><small>{role}</small></span></span>
+        <nav aria-label="Sections">
+          {nav.map(([k, label, icon, n]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => onTab(k)}><Icon n={icon} size={20} />{label}{!!n && <em>{n}</em>}</button>)}
+        </nav>
+        <div className="sidefoot">
+          <span className="who"><Icon n="lock" size={15} />{phone(me.phone)}</span>
+          <label className="themesw">Dark mode <DarkSwitch /></label>
+          <button className="sideout" onClick={onOut}><Icon n="signout" size={20} />Sign out</button>
+        </div>
+      </aside>
+      <main>{children}</main>
+    </div>
+  )
+}
+
+const today = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+
+function Kpi({ label, value, sub, icon, onClick }: { label: string; value: number; sub: string; icon: string; onClick: () => void }) {
+  return <button className="kpi" onClick={onClick}><span className="kpiicon"><Icon n={icon} size={20} /></span><span>{label}</span><b>{value}</b><small>{sub}</small></button>
+}
+
+// One series, one colour: the label on the left and the number on the right carry the meaning.
+function Bars({ rows, label, wide }: { rows: [string, number][]; label: string; wide?: boolean }) {
+  const max = Math.max(1, ...rows.map(r => r[1]))
+  return <ul className={wide ? 'bars wide' : 'bars'} aria-label={label}>{rows.map(([n, v]) => <li key={n} title={`${n}: ${v}`}><span>{n}</span><i style={{ '--w': v / max } as CSSProperties} /><b>{v}</b></li>)}</ul>
+}
+
+const nextStep = (c: api.ReviewClaim) =>
+  c.stage === 'raised' ? `Review opens on ${when(c.reviewAt)}`
+  : c.stage === 'waiting' ? (c.paused ? 'Release is paused' : `Releases on ${when(c.releaseAt)}`)
+  : c.stage === 'released' ? 'Nothing more to do'
+  : c.needsMore ? 'Waiting for one more document'
+  : !c.certVerified ? 'Verify the certificate'
+  : c.approvedByMe ? 'Needs a second reviewer'
+  : c.approvals.length === 1 && c.agreedCount < 2 ? 'Waiting for trusted people to agree'
+  : `Give the ${c.approvals.length ? 'second' : 'first'} approval`
+
 export function Review() {
   const [me, setMe] = useState<Me>()
   const [claims, setClaims] = useState<api.ReviewClaim[]>()
   const [err, setErr] = useState('')
+  const [tab, setTab] = useState('overview')
   const [stage, setStage] = useState('') // '' shows every stage
   const [q, setQ] = useState('')
+  const [openId, setOpenId] = useState<string>()
   const reload = async () => { try { setClaims(await api.getReviewClaims()); setErr('') } catch (e) { setErr((e as Error).message) } }
   useEffect(() => { if (me?.isReviewer) reload() }, [me])
-  const out = async () => { await api.signOut(); setMe(undefined); setClaims(undefined) }
+  const out = async () => { await api.signOut(); setMe(undefined); setClaims(undefined); setOpenId(undefined); setTab('overview') }
   if (!me) return <Shell onOut={out}><StaffSignIn title="Reviewer sign-in" kind="review" onDone={setMe} /></Shell>
-  if (!me.isReviewer) return <Shell me={me} onOut={out}><h1>Claim review</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault reviewer.</b> Sign out and use your staff number.</span></p></Shell>
+  const all = claims ?? []
+  const count = (st: string) => all.filter(c => c.stage === st).length
+  const yours = all.filter(c => c.stage === 'review' && /^(Verify|Give)/.test(nextStep(c))) // only what this reviewer can do now
+  const soon = all.filter(c => c.stage === 'waiting').sort((a, b) => (a.releaseAt ?? '').localeCompare(b.releaseAt ?? ''))
+  const go = (t: string, st = '') => { setTab(t); setStage(st); setQ(''); setOpenId(undefined) }
+  const nav: Nav[] = [['overview', 'Overview', 'home'], ['claims', 'Claims', 'file', yours.length]]
+  const frame = (body: ReactNode) => <Dash role="Claim review" me={me} onOut={out} nav={nav} tab={tab} onTab={go}>{body}<p role="alert" className="err">{err}</p></Dash>
+  if (!me.isReviewer) return frame(<><h1>Claim review</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault reviewer.</b> Sign out and use your staff number.</span></p></>)
+  if (!claims) return frame(<p className="empty">Loading claims…</p>)
+
+  const open = all.find(c => c.id === openId)
+  if (open) return frame(<>
+    <button className="btn ghost small backbtn" onClick={() => setOpenId(undefined)}><Icon n="back" size={18} />All claims</button>
+    <ClaimCard c={open} reload={reload} />
+  </>)
+
+  const refresh = <button className="btn ghost small" onClick={reload}>Check for new claims</button>
+  const who = (c: api.ReviewClaim, sub: string) => <><span className="initials">{initials(c.ownerName)}</span><span className="grow"><b>{c.ownerName}</b><small>{sub}</small></span></>
+
+  if (tab === 'overview') return frame(<>
+    <div className="pagehead"><div><h1>Overview</h1><p className="hint">{today()}</p></div>{refresh}</div>
+    <div className="kpis">
+      <Kpi label="Need your action" value={yours.length} sub="In review, waiting for you" icon="alert" onClick={() => go('claims', 'review')} />
+      <Kpi label="Newly reported" value={count('raised')} sub="Owner can still cancel" icon="bell" onClick={() => go('claims', 'raised')} />
+      <Kpi label="Waiting period" value={count('waiting')} sub="Approved, not yet released" icon="clock" onClick={() => go('claims', 'waiting')} />
+      <Kpi label="Released" value={count('released')} sub="Finished claims" icon="check" onClick={() => go('claims', 'released')} />
+    </div>
+    <div className="grid3">
+      <section className="panel">
+        <h2>Claims by stage</h2>
+        {all.length ? <Bars label="Number of claims at each stage" rows={STAGES.map(st => [STAGE_NAME[st], count(st)])} /> : <p className="hint">No claims yet.</p>}
+        <p className="hint">{all.length} claims in total</p>
+      </section>
+      <section className="panel">
+        <h2>Needs you now</h2>
+        {yours.length ? <ul className="todo">{yours.map(c => <li key={c.id}>{who(c, nextStep(c))}<button className="btn small" onClick={() => setOpenId(c.id)}>Open</button></li>)}</ul>
+          : <p className="hint">Nothing is waiting for you. Well done.</p>}
+      </section>
+      <section className="panel">
+        <h2>Upcoming releases</h2>
+        {soon.length ? <ul className="todo">{soon.map(c => <li key={c.id}>{who(c, nextStep(c))}<button className="btn ghost small" onClick={() => setOpenId(c.id)}>View</button></li>)}</ul>
+          : <p className="hint">No release is scheduled.</p>}
+      </section>
+    </div>
+  </>)
+
   // Claims a reviewer can act on come first; finished ones last.
-  const shown = (claims ?? []).filter(c => (!stage || c.stage === stage) && c.ownerName.toLowerCase().includes(q.trim().toLowerCase()))
+  const shown = all.filter(c => (!stage || c.stage === stage) && c.ownerName.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => NEEDS_YOU.indexOf(a.stage) - NEEDS_YOU.indexOf(b.stage))
-  return (
-    <Shell me={me} onOut={out}>
-      <div className="pagehead"><h1>Claim review</h1>{claims && <button className="btn ghost small" onClick={reload}>Check for new claims</button>}</div>
-      {claims && claims.length > 0 && <>
-        <div className="stats" role="group" aria-label="Show one stage">
-          {STAGES.map(st => <button key={st} aria-pressed={stage === st} onClick={() => setStage(stage === st ? '' : st)}><span>{STAGE_NAME[st]}</span><b>{claims.filter(c => c.stage === st).length}</b></button>)}
-        </div>
-        <div className="toolbar">
-          <label className="search"><Icon n="search" size={18} /><input type="search" placeholder="Search by name" aria-label="Search claims by name" value={q} onChange={e => setQ(e.target.value)} /></label>
-          <span className="hint">{shown.length} of {claims.length} claims{stage ? ', ' + STAGE_NAME[stage].toLowerCase() : ', the ones that need you first'}</span>
-          {(stage || q) && <button className="btn ghost small" onClick={() => { setStage(''); setQ('') }}>Show all</button>}
-        </div>
-      </>}
-      <p role="alert" className="err">{err}</p>
-      {!claims ? <p className="empty">Loading claims…</p>
-        : claims.length === 0 ? <p className="empty">No claims are waiting for review.</p>
-        : shown.length === 0 ? <p className="empty">No claim matches. Clear the search or choose another stage.</p>
-        : shown.map(c => <ClaimCard key={c.id} c={c} reload={reload} />)}
-    </Shell>
-  )
+  return frame(<>
+    <div className="pagehead"><div><h1>Claims</h1><p className="hint">{shown.length} of {all.length} claims</p></div>{refresh}</div>
+    <div className="toolbar">
+      <div className="seg" role="group" aria-label="Show one stage">
+        <button aria-pressed={!stage} onClick={() => setStage('')}>All</button>
+        {STAGES.map(st => <button key={st} aria-pressed={stage === st} onClick={() => setStage(st)}>{STAGE_NAME[st]} <em>{count(st)}</em></button>)}
+      </div>
+      <label className="search"><Icon n="search" size={18} /><input type="search" placeholder="Search by name" aria-label="Search claims by name" value={q} onChange={e => setQ(e.target.value)} /></label>
+    </div>
+    {all.length === 0 ? <p className="empty">No claims are waiting for review.</p>
+      : shown.length === 0 ? <p className="empty">No claim matches. Clear the search or choose another stage.</p> : (
+      <div className="tablewrap">
+        <table>
+          <thead><tr><th>Owner</th><th>Reported by</th><th>Reported on</th><th>Stage</th><th>Next step</th><th aria-label="Open" /></tr></thead>
+          <tbody>{shown.map(c => <tr key={c.id} className="go" onClick={() => setOpenId(c.id)}>
+            <td><span className="initials">{initials(c.ownerName)}</span><b>{c.ownerName}</b></td>
+            <td>{c.claimantName}, {c.relation.toLowerCase()}</td>
+            <td>{when(c.raisedAt)}</td>
+            <td><span className={'pill ' + STAGE_PILL[c.stage]}>{STAGE_NAME[c.stage]}{c.paused ? ', paused' : ''}</span></td>
+            <td>{nextStep(c)}</td>
+            <td><button className="btn ghost small" aria-label={'Open the claim for ' + c.ownerName} onClick={e => { e.stopPropagation(); setOpenId(c.id) }}>Open</button></td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    )}
+  </>)
 }
 
 export function Partner() {
@@ -211,14 +305,13 @@ export function Partner() {
   const [data, setData] = useState<api.PartnerData>()
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
-  const [show, setShow] = useState<'all' | 'active' | 'due'>('all')
+  const [tab, setTab] = useState('overview')
+  const [show, setShow] = useState<'all' | 'active' | 'invited' | 'due'>('all')
   const [q, setQ] = useState('')
   const reload = async () => { try { setData(await api.getPartnerClients()); setErr('') } catch (e) { setErr((e as Error).message) } }
   useEffect(() => { if (me?.partnerFirm) reload() }, [me])
-  const out = async () => { await api.signOut(); setMe(undefined); setData(undefined); setMsg('') }
-  const T = 'Vault for partners'
-  if (!me) return <Shell title={T} onOut={out}><StaffSignIn title="Partner sign-in" kind="partner" onDone={setMe} /></Shell>
-  if (!me.partnerFirm) return <Shell title={T} me={me} onOut={out}><h1>Partner dashboard</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault partner.</b> Sign out and use your firm's registered number.</span></p></Shell>
+  const out = async () => { await api.signOut(); setMe(undefined); setData(undefined); setMsg(''); setTab('overview') }
+  if (!me) return <Shell title="Vault for partners" onOut={out}><StaffSignIn title="Partner sign-in" kind="partner" onDone={setMe} /></Shell>
   const invite = async (text: string) => {
     setErr(''); setMsg('')
     const phones = text.split(/[\s,;]+/).filter(Boolean)
@@ -231,46 +324,78 @@ export function Partner() {
   }
   const clients = data?.clients ?? []
   const active = clients.filter(c => c.status === 'active')
-  const due = active.filter(c => (c.renewals ?? 0) > 0)
+  const invited = clients.filter(c => c.status !== 'active')
+  const due = active.filter(c => (c.renewals ?? 0) > 0).sort((a, b) => (b.renewals ?? 0) - (a.renewals ?? 0))
+  const renewals = due.reduce((a, c) => a + (c.renewals ?? 0), 0)
+  const go = (t: string, s: typeof show = 'all') => { setTab(t); setShow(s); setQ('') }
+  const nav: Nav[] = [['overview', 'Overview', 'home'], ['clients', 'Clients', 'family', clients.length], ['invite', 'Invite clients', 'plus']]
+  const frame = (body: ReactNode) => <Dash role="For partners" me={me} onOut={out} nav={nav} tab={tab} onTab={t => go(t)}>{body}</Dash>
+  if (!me.partnerFirm) return frame(<><h1>Partner dashboard</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault partner.</b> Sign out and use your firm's registered number.</span></p></>)
+  const refresh = <button className="btn ghost small" onClick={reload}>Refresh</button>
+  const privacy = <p className="privacy"><Icon n="lock" size={18} />You see who has allowed you and how many renewals are due, never what is inside a vault.</p>
+
+  if (tab === 'invite') return frame(<>
+    <div className="pagehead"><div><h1>Invite clients</h1><p className="hint">{me.partnerFirm}</p></div></div>
+    <section aria-label="Invite clients" className="panel narrow">
+      <form className="stack" onSubmit={async e => { e.preventDefault(); const t = e.currentTarget.elements.namedItem('phones') as HTMLTextAreaElement; await invite(t.value); t.value = '' }}>
+        <label className="field"><span>Mobile numbers</span>
+          <textarea name="phones" rows={6} required placeholder={'9820012345\n9833398765'} />
+          <small>Paste mobile numbers, one per line or separated by commas. Vault does not send messages yet: ask each client to open the Vault app, where they see your request and choose to allow it. Until they allow it, a client stays "Invited".</small>
+        </label>
+        <button className="btn">Add clients</button>
+        <p role="status" className="hint">{msg}</p>
+        <p role="alert" className="err">{err}</p>
+      </form>
+    </section>
+  </>)
+
+  if (tab === 'overview') return frame(<>
+    <div className="pagehead"><div><h1>{me.partnerFirm}</h1><p className="hint">{today()}</p></div>{data && refresh}</div>
+    <div className="kpis">
+      <Kpi label="Renewals due in 30 days" value={renewals} sub={`Across ${due.length} clients`} icon="bell" onClick={() => go('clients', 'due')} />
+      <Kpi label="Clients invited" value={clients.length} sub="Everyone on your list" icon="family" onClick={() => go('clients')} />
+      <Kpi label="Clients active" value={active.length} sub="They allowed your firm" icon="check" onClick={() => go('clients', 'active')} />
+      <Kpi label="Waiting to allow" value={invited.length} sub="Invited, no answer yet" icon="clock" onClick={() => go('clients', 'invited')} />
+    </div>
+    {!data ? <p className="empty">Loading clients…</p> : <div className="grid3">
+      <section className="panel">
+        <h2>Renewals due, by client</h2>
+        {due.length ? <Bars wide label="Renewals due in 30 days for each client" rows={due.slice(0, 6).map(c => [phone(c.phone), c.renewals ?? 0])} /> : <p className="hint">No renewals are due in the next 30 days.</p>}
+        <button className="btn ghost small" onClick={() => go('clients', 'due')}>See all clients with renewals</button>
+      </section>
+      <section className="panel">
+        <h2>Clients who allowed you</h2>
+        <p className="bignum"><b>{active.length}</b> of {clients.length}</p>
+        <div className="meter" role="img" aria-label={`${active.length} of ${clients.length} clients are active`}><i style={{ '--w': clients.length ? active.length / clients.length : 0 } as CSSProperties} /></div>
+        <p className="hint">{invited.length} invited {invited.length === 1 ? 'client has' : 'clients have'} not allowed your firm yet. Ask them to open the Vault app.</p>
+        <button className="btn small" onClick={() => go('invite')}>Invite more clients</button>
+      </section>
+    </div>}
+    {privacy}
+    <p role="alert" className="err">{err}</p>
+  </>)
+
   const rank = (c: typeof clients[number]) => (c.status === 'active' ? 1000 + (c.renewals ?? 0) : 0)
-  const shown = (show === 'active' ? active : show === 'due' ? due : clients).filter(c => c.phone.includes(q.replace(/\D/g, ''))).sort((a, b) => rank(b) - rank(a))
-  return (
-    <Shell title={T} me={me} onOut={out}>
-      <div className="pagehead"><h1>{me.partnerFirm}</h1>{data && <button className="btn ghost small" onClick={reload}>Refresh</button>}</div>
-      <p className="privacy"><Icon n="lock" size={18} />You see who has allowed you and how many renewals are due, never what is inside a vault.</p>
-      <div className="stats" role="group" aria-label="Show a group of clients">
-        <button aria-pressed={show === 'all'} onClick={() => setShow('all')}><span>Clients invited</span><b>{clients.length}</b></button>
-        <button aria-pressed={show === 'active'} onClick={() => setShow('active')}><span>Clients active</span><b>{active.length}</b></button>
-        <button aria-pressed={show === 'due'} onClick={() => setShow('due')}><span>Renewals due in 30 days</span><b>{active.reduce((a, c) => a + (c.renewals ?? 0), 0)}</b></button>
+  const shown = ({ all: clients, active, invited, due })[show].filter(c => c.phone.includes(q.replace(/\D/g, ''))).sort((a, b) => rank(b) - rank(a))
+  const SHOW: [typeof show, string, number][] = [['all', 'All', clients.length], ['active', 'Active', active.length], ['invited', 'Invited', invited.length], ['due', 'Renewals due', due.length]]
+  return frame(<>
+    <div className="pagehead"><div><h1>Clients</h1><p className="hint">{shown.length} of {clients.length} clients</p></div><span className="pair"><button className="btn small" onClick={() => go('invite')}>Invite clients</button>{data && refresh}</span></div>
+    <div className="toolbar">
+      <div className="seg" role="group" aria-label="Show a group of clients">
+        {SHOW.map(([k, label, n]) => <button key={k} aria-pressed={show === k} onClick={() => setShow(k)}>{label} <em>{n}</em></button>)}
       </div>
-      <div className="review">
-        <section aria-label="Clients">
-          {clients.length > 0 && <div className="toolbar">
-            <label className="search"><Icon n="search" size={18} /><input type="search" inputMode="numeric" placeholder="Search by mobile number" aria-label="Search clients by mobile number" value={q} onChange={e => setQ(e.target.value)} /></label>
-            <span className="hint">{shown.length} of {clients.length} clients</span>
-          </div>}
-          {!data ? <p className="empty">Loading clients…</p> : clients.length === 0 ? <p className="empty">No clients yet. Add their mobile numbers to start.</p>
-            : shown.length === 0 ? <p className="empty">No client matches. Clear the search or choose another group.</p> : (
-            <div className="tablewrap">
-              <table>
-                <thead><tr><th>Mobile</th><th>Status</th><th>Invited</th><th>Renewals</th></tr></thead>
-                <tbody>{shown.map(c => <tr key={c.phone}><td><span className="initials">{c.phone.slice(-2)}</span>{phone(c.phone)}</td><td><span className={'pill ' + (c.status === 'active' ? 'confirmed' : 'waiting')}>{c.status === 'active' ? 'Active' : 'Invited'}</span></td><td>{when(c.invitedAt)}</td><td>{c.status !== 'active' ? <small>Not shared yet</small> : c.renewals ? <span className="pill info">{c.renewals} due</span> : <small>None due</small>}</td></tr>)}</tbody>
-              </table>
-            </div>
-          )}
-        </section>
-        <section aria-label="Invite clients" className="panel">
-          <form className="stack" onSubmit={async e => { e.preventDefault(); const t = e.currentTarget.elements.namedItem('phones') as HTMLTextAreaElement; await invite(t.value); t.value = '' }}>
-            <label className="field"><span>Invite clients</span>
-              <textarea name="phones" rows={5} required placeholder={'9820012345\n9833398765'} />
-              <small>Paste mobile numbers, one per line or separated by commas. Vault does not send messages yet: ask each client to open the Vault app, where they see your request and choose to allow it. Until they allow it, a client stays "Invited".</small>
-            </label>
-            <button className="btn">Add clients</button>
-            <p role="status" className="hint">{msg}</p>
-            <p role="alert" className="err">{err}</p>
-          </form>
-        </section>
+      <label className="search"><Icon n="search" size={18} /><input type="search" inputMode="numeric" placeholder="Search by mobile number" aria-label="Search clients by mobile number" value={q} onChange={e => setQ(e.target.value)} /></label>
+    </div>
+    {!data ? <p className="empty">Loading clients…</p> : clients.length === 0 ? <p className="empty">No clients yet. Invite them with their mobile numbers.</p>
+      : shown.length === 0 ? <p className="empty">No client matches. Clear the search or choose another group.</p> : (
+      <div className="tablewrap">
+        <table>
+          <thead><tr><th>Mobile</th><th>Status</th><th>Invited</th><th>Renewals</th></tr></thead>
+          <tbody>{shown.map(c => <tr key={c.phone}><td><span className="initials">{c.phone.slice(-2)}</span>{phone(c.phone)}</td><td><span className={'pill ' + (c.status === 'active' ? 'confirmed' : 'waiting')}>{c.status === 'active' ? 'Active' : 'Invited'}</span></td><td>{when(c.invitedAt)}</td><td>{c.status !== 'active' ? <small>Not shared yet</small> : c.renewals ? <span className="pill info">{c.renewals} due</span> : <small>None due</small>}</td></tr>)}</tbody>
+        </table>
       </div>
-    </Shell>
-  )
+    )}
+    {privacy}
+    <p role="alert" className="err">{err}</p>
+  </>)
 }
