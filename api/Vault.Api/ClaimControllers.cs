@@ -327,6 +327,7 @@ public class PartnerController(VaultDb db, IConfiguration cfg) : ControllerBase
     private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private Task<string> MyPhone() => db.Users.Where(u => u.Id == UserId).Select(u => u.Phone).FirstAsync();
     public record InviteRequest(string[]? Phones);
+    public record EditRequest(string? Name, string? Phone);
 
     [HttpGet]
     public async Task<IActionResult> List()
@@ -343,7 +344,7 @@ public class PartnerController(VaultDb db, IConfiguration cfg) : ControllerBase
             if (c.Status == "active" && await db.Users.Where(u => u.Phone == c.Phone).Select(u => (Guid?)u.Id).FirstOrDefaultAsync() is { } uid)
                 renewals = await db.Items.CountAsync(i => i.OwnerId == uid && i.Reminder != null && string.Compare(i.Reminder, from) >= 0 && string.Compare(i.Reminder, to) <= 0)
                          + await db.Loans.CountAsync(l => l.OwnerId == uid && l.Reminder != null && string.Compare(l.Reminder, from) >= 0 && string.Compare(l.Reminder, to) <= 0);
-            clients.Add(new { phone = c.Phone, status = c.Status == "active" ? "active" : "invited", invitedAt = c.InvitedAt, renewals });
+            clients.Add(new { id = c.Id, phone = c.Phone, name = c.Name, status = c.Status == "active" ? "active" : "invited", invitedAt = c.InvitedAt, renewals });
         }
         return Ok(new { firm, clients });
     }
@@ -364,6 +365,41 @@ public class PartnerController(VaultDb db, IConfiguration cfg) : ControllerBase
         await db.SaveChangesAsync();
         // ponytail: no SMS provider, so no message goes out. The person sees the request inside the app.
         return Ok(new { added = fresh.Count, invalid, already = good.Count - fresh.Count });
+    }
+
+    [HttpPut("{id:long}")]
+    public async Task<IActionResult> Edit(long id, EditRequest req)
+    {
+        var me = await MyPhone();
+        if (Staff.PartnerFirm(cfg, me) is null) return StatusCode(403);
+        var row = await db.PartnerClients.FirstOrDefaultAsync(p => p.Id == id && p.PartnerPhone == me);
+        if (row is null) return NotFound();
+        var name = req.Name?.Trim() ?? "";
+        if (name.Length > 60) return Problem("Keep the name to 60 letters or fewer.", statusCode: 400);
+        if (req.Phone is not { } phone || !Phones.IsIndianMobile(phone) || phone == me) return Problem("Enter a 10-digit Indian mobile number.", statusCode: 400);
+        if (phone != row.Phone)
+        {
+            if (await db.PartnerClients.AnyAsync(p => p.PartnerPhone == me && p.Phone == phone)) return Problem("This number is already on your list.", statusCode: 409);
+            // A new number is a new person, who has allowed nothing yet.
+            row.Phone = phone; row.Status = "invited"; row.InvitedAt = db.Now;
+        }
+        row.Name = name.Length == 0 ? null : name;
+        db.Audit(UserId, "partner-client-edited");
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> Remove(long id)
+    {
+        var me = await MyPhone();
+        if (Staff.PartnerFirm(cfg, me) is null) return StatusCode(403);
+        var row = await db.PartnerClients.FirstOrDefaultAsync(p => p.Id == id && p.PartnerPhone == me);
+        if (row is null) return NotFound();
+        db.PartnerClients.Remove(row);
+        db.Audit(UserId, "partner-client-removed");
+        await db.SaveChangesAsync();
+        return NoContent();
     }
 }
 

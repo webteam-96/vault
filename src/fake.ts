@@ -24,13 +24,13 @@ type Claim = {
   status: string; certVerified: boolean; needsMore: boolean; releaseAt: string | null; paused: boolean
   approvals: { phone: string; at: string }[]; agreed: string[]; documents: { id: number; name: string; type: string; file: string }[]
 }
-type Client = { id: number; partnerPhone: string; phone: string; status: string; invitedAt: string }
+type Client = { id: number; partnerPhone: string; phone: string; name?: string | null; status: string; invitedAt: string }
 type Db = {
   users: User[]; sessions: Record<string, string>; otps: Record<string, { code: string; exp: number; tries: number }>
   members: Member[]; items: Item[]; loans: Loan[]; release: Record<string, { days: number; trusted: string[] }>; claims: Claim[]; clients: Client[]; n: number
 }
 
-const KEY = 'vault-demo-2' // the number changes when the sample data does, so old browsers start again
+const KEY = 'vault-demo-3' // the number changes when the sample data does, so old browsers start again
 const id = () => crypto.randomUUID()
 const iso = (daysFromNow = 0) => new Date(Date.now() + daysFromNow * 864e5).toISOString()
 const dateIn = (days = 0) => new Date(Date.now() + days * 864e5 + 5.5 * 36e5).toISOString().slice(0, 10) // India time, like the server
@@ -101,10 +101,10 @@ function seed(): Db {
   paper(rekha.u.id, 'Locker rent', 'Bill or receipt', 27)
 
   const firm = Object.keys(PARTNERS)[0]
-  const client = (phone: string, status: string, daysAgo: number) => db.clients.push({ id: db.n++, partnerPhone: firm, phone, status, invitedAt: iso(-daysAgo) })
-  client(ramesh.u.phone, 'active', 40); client(lata.u.phone, 'active', 33); client(gopal.u.phone, 'active', 21)
-  client(vinod.u.phone, 'active', 18); client(shobha.u.phone, 'active', 12); client(rekha.u.phone, 'active', 6)
-  client('9811100031', 'invited', 2); client('9833300007', 'invited', 9); client('9833300008', 'invited', 15); client('9833300010', 'invited', 4)
+  const client = (phone: string, status: string, daysAgo: number, name: string | null = null) => db.clients.push({ id: db.n++, partnerPhone: firm, phone, name, status, invitedAt: iso(-daysAgo) })
+  client(ramesh.u.phone, 'active', 40, 'Ramesh Kulkarni'); client(lata.u.phone, 'active', 33, 'Lata Deshmukh'); client(gopal.u.phone, 'active', 21, 'Gopal Iyer')
+  client(vinod.u.phone, 'active', 18, 'Vinod Agarwal'); client(shobha.u.phone, 'active', 12); client(rekha.u.phone, 'active', 6, 'Rekha Pandey')
+  client('9811100031', 'invited', 2, 'Mahesh Joshi'); client('9833300007', 'invited', 9, 'Sunil Gokhale'); client('9833300008', 'invited', 15); client('9833300010', 'invited', 4)
   client('9833300011', 'invited', 1); client('9833300009', 'declined', 26); client('9833300012', 'declined', 30)
   return db
 }
@@ -400,7 +400,7 @@ const routes: Route[] = [
       firm, clients: d.clients.filter(p => p.partnerPhone === me.phone).sort((x, y) => y.id - x.id).map(p => {
         // Until the person allows it, the firm is told nothing: not even whether the number uses Vault.
         const u = p.status === 'active' ? d.users.find(x => x.phone === p.phone) : undefined
-        return { phone: p.phone, status: p.status === 'active' ? 'active' : 'invited', invitedAt: p.invitedAt, renewals: u ? d.items.filter(i => i.ownerId === u.id && near(i.reminder)).length + d.loans.filter(l => l.ownerId === u.id && near(l.reminder)).length : null }
+        return { id: p.id, phone: p.phone, name: p.name ?? null, status: p.status === 'active' ? 'active' : 'invited', invitedAt: p.invitedAt, renewals: u ? d.items.filter(i => i.ownerId === u.id && near(i.reminder)).length + d.loans.filter(l => l.ownerId === u.id && near(l.reminder)).length : null }
       }),
     }
   }],
@@ -414,6 +414,24 @@ const routes: Route[] = [
     const fresh = [...new Set(good)].filter(p => !have.includes(p))
     d.clients.push(...fresh.map(phone => ({ id: d.n++, partnerPhone: me.phone, phone, status: 'invited', invitedAt: iso() })))
     return { added: fresh.length, invalid, already: good.length - fresh.length }
+  }],
+  ['PUT', new RegExp(`^/partner/clients/${ID}$`), ({ d, me, a, b }) => {
+    if (!PARTNERS[me.phone]) no(403)
+    const row = d.clients.find(p => String(p.id) === a[0] && p.partnerPhone === me.phone) ?? no(404)
+    const name = String(b.name ?? '').trim()
+    if (name.length > 60) no(400, 'Keep the name to 60 letters or fewer.')
+    if (!isMobile(b.phone) || b.phone === me.phone) no(400, 'Enter a 10-digit Indian mobile number.')
+    if (b.phone !== row.phone) {
+      if (d.clients.some(p => p.partnerPhone === me.phone && p.phone === b.phone)) no(409, 'This number is already on your list.')
+      // A new number is a new person, who has allowed nothing yet.
+      row.phone = b.phone; row.status = 'invited'; row.invitedAt = iso()
+    }
+    row.name = name || null
+  }],
+  ['DELETE', new RegExp(`^/partner/clients/${ID}$`), ({ d, me, a }) => {
+    if (!PARTNERS[me.phone]) no(403)
+    const row = d.clients.find(p => String(p.id) === a[0] && p.partnerPhone === me.phone) ?? no(404)
+    d.clients.splice(d.clients.indexOf(row), 1)
   }],
   ['GET', /^\/me\/partners$/, ({ d, me }) => d.clients.filter(p => p.phone === me.phone && PARTNERS[p.partnerPhone]).map(p => ({ id: p.id, firm: PARTNERS[p.partnerPhone], status: p.status }))],
   ['POST', new RegExp(`^/me/partners/${ID}$`), ({ d, me, a, b }) => { (d.clients.find(p => String(p.id) === a[0] && p.phone === me.phone) ?? no(404)).status = b.allow ? 'active' : 'declined' }],

@@ -32,6 +32,7 @@ public sealed class Api : WebApplicationFactory<Program>
         b.UseSetting("Reviewers:0", "9000000001");
         b.UseSetting("Reviewers:1", "9000000002");
         b.UseSetting("Partners:9000000011", "Mehta and Rao, Chartered Accountants");
+        b.UseSetting("SampleData", "off"); // tests count rows, so they start from an empty database
         b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(Clock));
     }
 
@@ -1228,6 +1229,46 @@ public class PartnerTests
         // Another person cannot answer for the client.
         var other = await api.Owner("9820099887");
         Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync(url, new { allow = false })).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_partner_edits_and_removes_a_client()
+    {
+        using var api = new Api();
+        var client = await api.Owner(Client);
+        var partner = await Partner(api);
+        await Invite(partner, Client, "9822011224");
+        async Task<JsonElement[]> Rows() => (await partner.GetFromJsonAsync<JsonElement>("/api/partner/clients")).GetProperty("clients").EnumerateArray().ToArray();
+        JsonElement Of(JsonElement[] rows, string phone) => rows.Single(r => r.GetProperty("phone").GetString() == phone);
+        var ask = (await client.GetFromJsonAsync<JsonElement[]>("/api/me/partners"))!.Single();
+        await client.PostAsJsonAsync($"/api/me/partners/{ask.GetProperty("id").GetInt64()}", new { allow = true });
+        var url = $"/api/partner/clients/{Of(await Rows(), Client).GetProperty("id").GetInt64()}";
+
+        // A name is the firm's own label. Saving it changes nothing else.
+        Assert.Equal(HttpStatusCode.NoContent, (await partner.PutAsJsonAsync(url, new { name = "  Ramesh Kulkarni ", phone = Client })).StatusCode);
+        var named = Of(await Rows(), Client);
+        Assert.Equal("Ramesh Kulkarni", named.GetProperty("name").GetString());
+        Assert.Equal("active", named.GetProperty("status").GetString());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await partner.PutAsJsonAsync(url, new { name = "x", phone = "12345" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await partner.PutAsJsonAsync(url, new { name = new string('x', 61), phone = Client })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await partner.PutAsJsonAsync(url, new { name = "x", phone = "9822011224" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await partner.PutAsJsonAsync("/api/partner/clients/99999", new { name = "x", phone = Client })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(url, new { name = "x", phone = Client })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync(url)).StatusCode);
+
+        // A new number is a new person, who has allowed nothing yet.
+        Assert.Equal(HttpStatusCode.NoContent, (await partner.PutAsJsonAsync(url, new { name = "", phone = "9822011225" })).StatusCode);
+        var moved = Of(await Rows(), "9822011225");
+        Assert.Equal("invited", moved.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, moved.GetProperty("name").ValueKind);
+        Assert.Empty((await client.GetFromJsonAsync<JsonElement[]>("/api/me/partners"))!);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await partner.DeleteAsync(url)).StatusCode);
+        var left = (await Rows()).Select(r => r.GetProperty("phone").GetString()).ToArray();
+        Assert.Contains("9822011224", left);
+        Assert.DoesNotContain("9822011225", left);
+        Assert.Equal(HttpStatusCode.NotFound, (await partner.DeleteAsync(url)).StatusCode);
     }
 }
 

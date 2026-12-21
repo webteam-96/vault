@@ -155,6 +155,8 @@ export const getClaimDocument = async (id: string, docId: number) => new Uint8Ar
 export type PartnerAsk = { id: number; firm: string; status: 'invited' | 'active' | 'declined' }
 export const getMyPartners = () => call<PartnerAsk[]>('GET', '/me/partners')
 export const answerPartner = (id: number, allow: boolean) => call<void>('POST', `/me/partners/${id}`, { allow })
-export type PartnerData = { firm: string; clients: { phone: string; status: 'invited' | 'active'; invitedAt: string; renewals: number | null }[] }
+export type PartnerData = { firm: string; clients: { id: number; phone: string; name: string | null; status: 'invited' | 'active'; invitedAt: string; renewals: number | null }[] }
 export const getPartnerClients = () => call<PartnerData>('GET', '/partner/clients')
 export const invitePartnerClients = (phones: string[]) => call<{ added: number; invalid: string[]; already: number }>('POST', '/partner/clients', { phones })
+export const editPartnerClient = (id: number, name: string, phone: string) => call<void>('PUT', `/partner/clients/${id}`, { name, phone })
+export const removePartnerClient = (id: number) => call<void>('DELETE', `/partner/clients/${id}`)

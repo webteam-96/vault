@@ -49,10 +49,10 @@
   the owner dies first that item cannot be opened by them; the reviewer's and partner's session is lost on
   reload; the "skip the wait" buttons exist only in Development.
 - Phase 6 still open: partners and reviewers are numbers in server settings, not accounts with their own
-  management screen; a partner sees mobile numbers only, no client names.
+  management screen. A partner can now name, edit and remove a client (the name is the firm's own label).
 - React Native mobile app: not started (decision: web first).
 - No SMS provider: the code is shown on screen in development; invites send no message.
-- SQLite with EnsureCreated, no migrations: a schema change needs a fresh database file. PostgreSQL not installed.
+- SQLite with EnsureCreated, no migrations: new tables are added to an old file, and the one new column (PartnerClients.Name) by hand in EnsureSchema; any other schema change needs a fresh database file. PostgreSQL not installed.
 - Files are stored in the database row; move to object storage before launch.
 - Animations seen as still frames only; not checked on a real phone. Camera capture not tested on a phone.
 

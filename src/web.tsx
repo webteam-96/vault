@@ -388,6 +388,41 @@ export function Review() {
   </>)
 }
 
+type Client = api.PartnerData['clients'][number]
+const label = (c: Client) => c.name || phone(c.phone)
+
+function ClientEdit({ c, onBack, onSaved, onRemoved }: { c: Client; onBack: () => void; onSaved: () => Promise<void>; onRemoved: () => Promise<void> }) {
+  const [name, setName] = useState(c.name ?? '')
+  const [num, setNum] = useState(c.phone)
+  const [sure, setSure] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const run = async (work: () => Promise<void>) => { setErr(''); setMsg(''); try { await work() } catch (e) { setErr((e as Error).message) } }
+  return <>
+    <button className="btn ghost small backbtn" onClick={onBack}><Icon n="back" size={18} />All clients</button>
+    <div className="pagehead"><div><h1>{label(c)}</h1><p className="hint">{c.status === 'active' ? 'Active' : 'Invited'}, added {when(c.invitedAt)}</p></div></div>
+    <div className="grid3">
+      <section className="panel">
+        <h2>Client details</h2>
+        <form className="stack" onSubmit={e => { e.preventDefault(); run(async () => { await api.editPartnerClient(c.id, name.trim(), num); await onSaved(); setMsg('Saved.') }) }}>
+          <label className="field"><span>Client name</span><input value={name} maxLength={60} onChange={e => { setName(e.target.value); setMsg('') }} /><small>Your firm's own label. The client does not see it.</small></label>
+          <label className="field"><span>Mobile number</span><input value={num} inputMode="numeric" maxLength={10} required onChange={e => { setNum(e.target.value.replace(/\D/g, '')); setMsg('') }} />
+            <small>{num !== c.phone ? 'A new number starts again as "Invited". That person must allow your firm in the Vault app.' : 'The number this client uses for Vault.'}</small></label>
+          <button className="btn">Save changes</button>
+          <p role="status" className="hint">{msg}</p>
+          <p role="alert" className="err">{err}</p>
+        </form>
+      </section>
+      <section className="panel">
+        <h2>Remove this client</h2>
+        <p className="hint">Your firm stops seeing this client's renewals. Nothing in their vault changes, and you can invite the number again later.</p>
+        {sure ? <div className="pair"><button className="btn danger small" onClick={() => run(async () => { await api.removePartnerClient(c.id); await onRemoved() })}>Yes, remove</button><button className="btn ghost small" onClick={() => setSure(false)}>Keep client</button></div>
+          : <button className="btn ghost small" onClick={() => setSure(true)}><Icon n="trash" size={18} />Remove client</button>}
+      </section>
+    </div>
+  </>
+}
+
 export function Partner() {
   const [me, setMe] = useMe('partner')
   const [data, setData] = useState<api.PartnerData>()
@@ -396,6 +431,7 @@ export function Partner() {
   const [tab, setTab] = useState('overview')
   const [show, setShow] = useState<'all' | 'active' | 'invited' | 'due'>('all')
   const [q, setQ] = useState('')
+  const [editId, setEditId] = useState<number>()
   const [read, mark] = useRead()
   const reload = async () => { try { setData(await api.getPartnerClients()); setErr('') } catch (e) { setErr((e as Error).message) } }
   useEffect(() => { if (me?.partnerFirm) reload() }, [me])
@@ -416,9 +452,9 @@ export function Partner() {
   const invited = clients.filter(c => c.status !== 'active')
   const due = active.filter(c => (c.renewals ?? 0) > 0).sort((a, b) => (b.renewals ?? 0) - (a.renewals ?? 0))
   const renewals = due.reduce((a, c) => a + (c.renewals ?? 0), 0)
-  const go = (t: string, s: typeof show = 'all') => { setTab(t); setShow(s); setQ('') }
+  const go = (t: string, s: typeof show = 'all') => { setTab(t); setShow(s); setQ(''); setEditId(undefined); setMsg('') }
   const notes: Note[] = [
-    ...due.map(c => ({ id: `${c.phone}:due:${c.renewals}`, icon: 'bell', title: `${phone(c.phone)} has ${c.renewals} ${c.renewals === 1 ? 'renewal' : 'renewals'} due`, sub: 'Due in the next 30 days', go: () => go('clients', 'due') })),
+    ...due.map(c => ({ id: `${c.phone}:due:${c.renewals}`, icon: 'bell', title: `${label(c)} has ${c.renewals} ${c.renewals === 1 ? 'renewal' : 'renewals'} due`, sub: 'Due in the next 30 days', go: () => go('clients', 'due') })),
     ...(invited.length ? [{ id: 'invited:' + invited.length, icon: 'clock', title: `${invited.length} invited ${invited.length === 1 ? 'client has' : 'clients have'} not allowed your firm yet`, sub: 'Ask them to open the Vault app', go: () => go('clients', 'invited') }] : []),
   ]
   const unread = notes.filter(n => !read.includes(n.id)).length
@@ -467,7 +503,7 @@ export function Partner() {
     {!data ? <p className="empty">Loading clients…</p> : <div className="grid3">
       <section className="panel">
         <h2>Renewals due, by client</h2>
-        {due.length ? <Bars wide label="Renewals due in 30 days for each client" rows={due.slice(0, 6).map(c => [phone(c.phone), c.renewals ?? 0])} /> : <p className="hint">No renewals are due in the next 30 days.</p>}
+        {due.length ? <Bars wide label="Renewals due in 30 days for each client" rows={due.slice(0, 6).map(c => [label(c), c.renewals ?? 0])} /> : <p className="hint">No renewals are due in the next 30 days.</p>}
         <button className="btn ghost small" onClick={() => go('clients', 'due')}>See all clients with renewals</button>
       </section>
       <section className="panel">
@@ -482,8 +518,13 @@ export function Partner() {
     <p role="alert" className="err">{err}</p>
   </>)
 
-  const rank = (c: typeof clients[number]) => (c.status === 'active' ? 1000 + (c.renewals ?? 0) : 0)
-  const shown = ({ all: clients, active, invited, due })[show].filter(c => c.phone.includes(q.replace(/\D/g, ''))).sort((a, b) => rank(b) - rank(a))
+  const editing = clients.find(c => c.id === editId)
+  if (editing) return frame(<ClientEdit key={editing.id} c={editing} onBack={() => setEditId(undefined)} onSaved={reload}
+    onRemoved={async () => { const gone = label(editing); await reload(); setEditId(undefined); setQ(''); setMsg(`${gone} removed from your list.`) }} />)
+
+  const rank = (c: Client) => (c.status === 'active' ? 1000 + (c.renewals ?? 0) : 0)
+  const find = q.trim().toLowerCase()
+  const shown = ({ all: clients, active, invited, due })[show].filter(c => (c.name ?? '').toLowerCase().includes(find) || (/\d/.test(find) && c.phone.includes(find.replace(/\D/g, '')))).sort((a, b) => rank(b) - rank(a))
   const SHOW: [typeof show, string, number][] = [['all', 'All', clients.length], ['active', 'Active', active.length], ['invited', 'Invited', invited.length], ['due', 'Renewals due', due.length]]
   return frame(<>
     <div className="pagehead"><div><h1>Clients</h1><p className="hint">{shown.length} of {clients.length} clients</p></div><span className="pair"><button className="btn small" onClick={() => go('invite')}>Invite clients</button>{data && refresh}</span></div>
@@ -491,14 +532,15 @@ export function Partner() {
       <div className="seg" role="group" aria-label="Show a group of clients">
         {SHOW.map(([k, label, n]) => <button key={k} aria-pressed={show === k} onClick={() => setShow(k)}>{label} <em>{n}</em></button>)}
       </div>
-      <label className="search"><Icon n="search" size={18} /><input type="search" inputMode="numeric" placeholder="Search by mobile number" aria-label="Search clients by mobile number" value={q} onChange={e => setQ(e.target.value)} /></label>
+      <label className="search"><Icon n="search" size={18} /><input type="search" placeholder="Search by name or number" aria-label="Search clients by name or mobile number" value={q} onChange={e => setQ(e.target.value)} /></label>
     </div>
+    <p role="status" className="hint">{msg}</p>
     {!data ? <p className="empty">Loading clients…</p> : clients.length === 0 ? <p className="empty">No clients yet. Invite them with their mobile numbers.</p>
       : shown.length === 0 ? <p className="empty">No client matches. Clear the search or choose another group.</p> : (
       <div className="tablewrap">
         <table>
-          <thead><tr><th>Mobile</th><th>Status</th><th>Invited</th><th>Renewals</th></tr></thead>
-          <tbody>{shown.map(c => <tr key={c.phone}><td><span className="initials">{c.phone.slice(-2)}</span>{phone(c.phone)}</td><td><span className={'pill ' + (c.status === 'active' ? 'confirmed' : 'waiting')}>{c.status === 'active' ? 'Active' : 'Invited'}</span></td><td>{when(c.invitedAt)}</td><td>{c.status !== 'active' ? <small>Not shared yet</small> : c.renewals ? <span className="pill info">{c.renewals} due</span> : <small>None due</small>}</td></tr>)}</tbody>
+          <thead><tr><th>Client</th><th>Mobile</th><th>Status</th><th>Invited</th><th>Renewals</th><th aria-label="Edit" /></tr></thead>
+          <tbody>{shown.map(c => <tr key={c.id} className="go" onClick={() => setEditId(c.id)}><td><span className="initials">{initials(c.name ?? '') || c.phone.slice(-2)}</span>{c.name ? <b>{c.name}</b> : <small>No name yet</small>}</td><td>{phone(c.phone)}</td><td><span className={'pill ' + (c.status === 'active' ? 'confirmed' : 'waiting')}>{c.status === 'active' ? 'Active' : 'Invited'}</span></td><td>{when(c.invitedAt)}</td><td>{c.status !== 'active' ? <small>Not shared yet</small> : c.renewals ? <span className="pill info">{c.renewals} due</span> : <small>None due</small>}</td><td><button className="btn ghost small" aria-label={'Edit ' + label(c)} onClick={e => { e.stopPropagation(); setEditId(c.id) }}>Edit</button></td></tr>)}</tbody>
         </table>
       </div>
     )}

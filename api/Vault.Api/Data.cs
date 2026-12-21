@@ -97,6 +97,7 @@ public class PartnerClient
     public long Id { get; set; }
     public required string PartnerPhone { get; set; }
     public required string Phone { get; set; }
+    public string? Name { get; set; } // the firm's own label for this client; Vault never fills it in
     public string Status { get; set; } = "invited"; // invited, active, declined
     public DateTime InvitedAt { get; set; }
 }
@@ -216,6 +217,9 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
             .Replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ")
             .Replace("CREATE UNIQUE INDEX ", "CREATE UNIQUE INDEX IF NOT EXISTS ")
             .Replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS "));
+        // ponytail: the one column added after the first database files were made. EF migrations replace this.
+        if (Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('PartnerClients') WHERE name = 'Name'").AsEnumerable().Single() == 0)
+            Database.ExecuteSqlRaw("ALTER TABLE PartnerClients ADD COLUMN Name TEXT");
     }
 
     public void Audit(Guid? userId, string action) => AuditEntries.Add(new AuditEntry { UserId = userId, Action = action, At = Now });

@@ -19,7 +19,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<VaultDb>();
     db.EnsureSchema();
-    if (app.Environment.IsDevelopment()) Seed.Run(db, app.Configuration);
+    if (app.Environment.IsDevelopment() && app.Configuration["SampleData"] != "off") Seed.Run(db, app.Configuration);
 }
 
 app.UseExceptionHandler();
