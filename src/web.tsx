@@ -4,7 +4,7 @@ import * as api from './api'
 import { DarkSwitch, Field, Icon, Otp, Seal } from './ui'
 
 const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
-type Me = { phone: string; isReviewer: boolean; partnerFirm: string | null }
+type Me = { phone: string; name: string | null; isReviewer: boolean; partnerFirm: string | null }
 // Who is signed in, shared by the two dashboards so a number that signs in on the wrong page lands on its own.
 let current: Me | undefined
 const useMe = (page: 'review' | 'partner') => {
@@ -190,7 +190,7 @@ function Dash({ role, me, onOut, nav, tab, onTab, children }: { role: string; me
           {nav.map(([k, label, icon, n]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => onTab(k)}><Icon n={icon} size={20} />{label}{!!n && <em>{n}</em>}</button>)}
         </nav>
         <div className="sidefoot">
-          <span className="who"><Icon n="lock" size={15} />{phone(me.phone)}</span>
+          <span className="who"><Icon n="user" size={18} /><span>{me.name && <b>{me.name}</b>}{phone(me.phone)}</span></span>
           <label className="themesw">Dark mode <DarkSwitch /></label>
           <button className="sideout" onClick={onOut}><Icon n="signout" size={20} />Sign out</button>
         </div>
@@ -198,6 +198,54 @@ function Dash({ role, me, onOut, nav, tab, onTab, children }: { role: string; me
       <main>{children}</main>
     </div>
   )
+}
+
+// Notifications are worked out from the lists already on screen; "read" is remembered on this device.
+// ponytail: the read list only grows; trim it if it ever matters.
+type Note = { id: string; icon: string; title: string; sub: string; go: () => void }
+function useRead() {
+  const [read, set] = useState<string[]>(() => JSON.parse(localStorage.getItem('vault-web-read') ?? '[]'))
+  const mark = (ids: string[]) => { const n = [...new Set([...read, ...ids])]; localStorage.setItem('vault-web-read', JSON.stringify(n)); set(n) }
+  return [read, mark] as const
+}
+function Notes({ notes, read, mark }: { notes: Note[]; read: string[]; mark: (ids: string[]) => void }) {
+  const unread = notes.filter(n => !read.includes(n.id))
+  return <>
+    <div className="pagehead"><div><h1>Notifications</h1><p className="hint">{unread.length ? `${unread.length} new` : 'You have read everything'}</p></div>
+      {unread.length > 0 && <button className="btn ghost small" onClick={() => mark(notes.map(n => n.id))}>Mark all as read</button>}</div>
+    {notes.length === 0 ? <p className="empty">Nothing to tell you yet.</p> : (
+      <ul className="notes panel">
+        {notes.map(n => <li key={n.id} className={read.includes(n.id) ? '' : 'new'}>
+          <button onClick={() => { mark([n.id]); n.go() }}><span className="kpiicon"><Icon n={n.icon} size={20} /></span><span className="grow"><b>{n.title}</b><small>{n.sub}</small></span>{!read.includes(n.id) && <em>New</em>}<Icon n="next" size={18} /></button>
+        </li>)}
+      </ul>
+    )}
+    <p className="hint">Notifications appear here when you open the dashboard. Vault does not send SMS or email yet.</p>
+  </>
+}
+
+function Profile({ me, role, onSaved }: { me: Me; role: string; onSaved: (m: Me) => void }) {
+  const [name, setName] = useState(me.name ?? '')
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const save = async () => {
+    setErr(''); setMsg('')
+    try { await api.putName(name.trim()); onSaved({ ...me, name: name.trim() }); setMsg('Saved.') } catch (e) { setErr((e as Error).message) }
+  }
+  return <>
+    <div className="pagehead"><div><h1>Your profile</h1><p className="hint">How you appear in Vault</p></div></div>
+    <section className="panel narrow">
+      <div className="whoami"><span className="initials">{initials(me.name ?? '') || me.phone.slice(-2)}</span><span className="grow"><b>{me.name || 'Add your name'}</b><small>{role}</small></span></div>
+      <form className="stack" onSubmit={e => { e.preventDefault(); save() }}>
+        <label className="field"><span>Your name</span><input value={name} maxLength={60} autoComplete="name" onChange={e => { setName(e.target.value); setMsg('') }} /></label>
+        <label className="field"><span>Mobile number</span><input disabled value={phone(me.phone)} /><small>This is how you sign in, so it cannot be changed here.</small></label>
+        <label className="field"><span>Role</span><input disabled value={role} /><small>Set by Vault. Ask Vault support to change it.</small></label>
+        <button className="btn">Save changes</button>
+        <p role="status" className="hint">{msg}</p>
+        <p role="alert" className="err">{err}</p>
+      </form>
+    </section>
+  </>
 }
 
 const today = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -230,6 +278,7 @@ export function Review() {
   const [stage, setStage] = useState('') // '' shows every stage
   const [q, setQ] = useState('')
   const [openId, setOpenId] = useState<string>()
+  const [read, mark] = useRead()
   const reload = async () => { try { setClaims(await api.getReviewClaims()); setErr('') } catch (e) { setErr((e as Error).message) } }
   useEffect(() => { if (me?.isReviewer) reload() }, [me])
   const out = async () => { await api.signOut(); setMe(undefined); setClaims(undefined); setOpenId(undefined); setTab('overview') }
@@ -239,9 +288,22 @@ export function Review() {
   const yours = all.filter(c => c.stage === 'review' && /^(Verify|Give)/.test(nextStep(c))) // only what this reviewer can do now
   const soon = all.filter(c => c.stage === 'waiting').sort((a, b) => (a.releaseAt ?? '').localeCompare(b.releaseAt ?? ''))
   const go = (t: string, st = '') => { setTab(t); setStage(st); setQ(''); setOpenId(undefined) }
-  const nav: Nav[] = [['overview', 'Overview', 'home'], ['claims', 'Claims', 'file', yours.length]]
+  const notes: Note[] = [...all].sort((a, b) => b.raisedAt.localeCompare(a.raisedAt)).map(c => {
+    const act = /^(Verify|Give)/.test(nextStep(c))
+    const [key, icon, title] =
+      c.stage === 'raised' ? ['raised', 'bell', `New death report for ${c.ownerName}`]
+      : c.stage === 'waiting' ? (c.paused ? ['paused', 'alert', `Release for ${c.ownerName} is paused`] : ['waiting', 'clock', `${c.ownerName}: approved, the waiting period has started`])
+      : c.stage === 'released' ? ['released', 'check', `Items were released for ${c.ownerName}`]
+      : c.needsMore ? ['more', 'file', `One more document was requested for ${c.ownerName}`]
+      : act ? ['act' + c.approvals.length + c.certVerified, 'alert', `${c.ownerName} needs you`]
+      : ['blocked', 'clock', `${c.ownerName}: waiting on other people`]
+    return { id: c.id + ':' + key, icon, title, sub: nextStep(c), go: () => setOpenId(c.id) }
+  })
+  const unread = notes.filter(n => !read.includes(n.id)).length
+  const nav: Nav[] = [['overview', 'Overview', 'home'], ['claims', 'Claims', 'file', yours.length], ['notes', 'Notifications', 'bell', unread], ['profile', 'Your profile', 'user']]
   const frame = (body: ReactNode) => <Dash role="Claim review" me={me} onOut={out} nav={nav} tab={tab} onTab={go}>{body}<p role="alert" className="err">{err}</p></Dash>
   if (!me.isReviewer) return frame(<><h1>Claim review</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault reviewer.</b> Sign out and use your staff number.</span></p></>)
+  if (tab === 'profile') return frame(<Profile me={me} role="Vault reviewer" onSaved={setMe} />)
   if (!claims) return frame(<p className="empty">Loading claims…</p>)
 
   const open = all.find(c => c.id === openId)
@@ -250,6 +312,7 @@ export function Review() {
     <ClaimCard c={open} reload={reload} />
   </>)
 
+  if (tab === 'notes') return frame(<Notes notes={notes} read={read} mark={mark} />)
   const refresh = <button className="btn ghost small" onClick={reload}>Check for new claims</button>
   const who = (c: api.ReviewClaim, sub: string) => <><span className="initials">{initials(c.ownerName)}</span><span className="grow"><b>{c.ownerName}</b><small>{sub}</small></span></>
 
@@ -319,6 +382,7 @@ export function Partner() {
   const [tab, setTab] = useState('overview')
   const [show, setShow] = useState<'all' | 'active' | 'invited' | 'due'>('all')
   const [q, setQ] = useState('')
+  const [read, mark] = useRead()
   const reload = async () => { try { setData(await api.getPartnerClients()); setErr('') } catch (e) { setErr((e as Error).message) } }
   useEffect(() => { if (me?.partnerFirm) reload() }, [me])
   const out = async () => { await api.signOut(); setMe(undefined); setData(undefined); setMsg(''); setTab('overview') }
@@ -339,9 +403,16 @@ export function Partner() {
   const due = active.filter(c => (c.renewals ?? 0) > 0).sort((a, b) => (b.renewals ?? 0) - (a.renewals ?? 0))
   const renewals = due.reduce((a, c) => a + (c.renewals ?? 0), 0)
   const go = (t: string, s: typeof show = 'all') => { setTab(t); setShow(s); setQ('') }
-  const nav: Nav[] = [['overview', 'Overview', 'home'], ['clients', 'Clients', 'family', clients.length], ['invite', 'Invite clients', 'plus']]
+  const notes: Note[] = [
+    ...due.map(c => ({ id: `${c.phone}:due:${c.renewals}`, icon: 'bell', title: `${phone(c.phone)} has ${c.renewals} ${c.renewals === 1 ? 'renewal' : 'renewals'} due`, sub: 'Due in the next 30 days', go: () => go('clients', 'due') })),
+    ...(invited.length ? [{ id: 'invited:' + invited.length, icon: 'clock', title: `${invited.length} invited ${invited.length === 1 ? 'client has' : 'clients have'} not allowed your firm yet`, sub: 'Ask them to open the Vault app', go: () => go('clients', 'invited') }] : []),
+  ]
+  const unread = notes.filter(n => !read.includes(n.id)).length
+  const nav: Nav[] = [['overview', 'Overview', 'home'], ['clients', 'Clients', 'family', clients.length], ['invite', 'Invite clients', 'plus'], ['notes', 'Notifications', 'bell', unread], ['profile', 'Your profile', 'user']]
   const frame = (body: ReactNode) => <Dash role="For partners" me={me} onOut={out} nav={nav} tab={tab} onTab={t => go(t)}>{body}</Dash>
   if (!me.partnerFirm) return frame(<><h1>Partner dashboard</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault partner.</b> Sign out and use your firm's registered number.</span></p></>)
+  if (tab === 'profile') return frame(<Profile me={me} role={me.partnerFirm} onSaved={setMe} />)
+  if (tab === 'notes') return frame(<Notes notes={notes} read={read} mark={mark} />)
   const refresh = <button className="btn ghost small" onClick={reload}>Refresh</button>
   const privacy = <p className="privacy"><Icon n="lock" size={18} />You see who has allowed you and how many renewals are due, never what is inside a vault.</p>
 

@@ -23,6 +23,7 @@ const P: Record<string, string> = {
   upload: 'M12 16V4 M7 9l5-5 5 5 M4 20h16',
   x: 'M6 6l12 12 M18 6L6 18',
   list: 'M4 6h16 M4 12h16 M4 18h16',
+  user: 'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8 M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7',
   search: 'M11 18a7 7 0 1 0 0-14a7 7 0 0 0 0 14 M16 16l5 5',
   signout: 'M14 4h5v16h-5 M4 12h11 M11 8l4 4-4 4',
   trash: 'M5 7h14 M9 7V4h6v3 M7 7l1 13h8l1-13 M10 11v5 M14 11v5',

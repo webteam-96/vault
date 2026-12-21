@@ -36,25 +36,28 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --steel-950: #0b0406;
-  --steel-900: #0f0508;
-  --steel-700: #ff93a9;
-  --steel-500: #8d6f76;
-  --steel-300: #47303a;
-  --steel-200: #2e1a23;
-  --steel-100: #13070b;
-  --paper: #22111a;
-  --ink: #f8eae6;
-  --muted: #b6949b;
-  --fill: #b23a55;
+  /* A warm plum-charcoal, not near-black: the ground, a card and a line are three clearly different steps. */
+  --steel-950: #100609;
+  --steel-900: #170a10;
+  --steel-700: #ff9db1;
+  --steel-500: #a58c94;
+  --steel-300: #5e4650;
+  --steel-200: #3d2832;
+  --steel-100: #1e1017;
+  --paper: #2b1a23;
+  --ink: #fbefeb;
+  --muted: #c9adb3;
+  --fill: #c4455f;
   --onbad: #2a0a05;
-  --tint: #ff93a91f;
+  --btn: linear-gradient(135deg, #d4536e, #96203f);
+  --wine: linear-gradient(160deg, #6b1430, #b23a57 60%, #d79280);
+  --tint: #ff9db126;
   --bronze: #e2ab8f;
   --plum: #d7a6e0;
-  --ok: #4fd39a;
-  --wait: #f0b955;
-  --bad: #ff8a75;
-  --lift: inset 0 0 0 1px #ffffff12;
+  --ok: #5fdca5;
+  --wait: #f5c263;
+  --bad: #ff9582;
+  --lift: inset 0 0 0 1px #ffffff1c, 0 16px 28px -18px #000000e6;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -699,3 +702,30 @@ td .btn.small { margin: 0; min-height: 36px; }
   .grid3 { grid-template-columns: 1fr; }
   .dash .search { flex: 1 1 100%; }
 }
+
+/* Notifications and profile in the web application */
+.sidefoot .who > span { display: grid; line-height: 1.3; }
+.sidefoot .who b { color: #fff; font-weight: 600; }
+.notes { list-style: none; margin: 0; padding: 8px !important; gap: 0 !important; }
+.notes li + li { border-top: 1px solid var(--steel-200); }
+.notes button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 10px 12px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.notes button:hover { background: var(--steel-100); }
+.notes .kpiicon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--steel-100); color: var(--muted); }
+.notes .grow { display: grid; flex: 1; min-width: 0; }
+.notes b { font-weight: 500; }
+.notes small { color: var(--muted); }
+.notes .new b { font-weight: 700; }
+.notes .new .kpiicon { background: var(--tint); color: var(--steel-700); }
+.notes em { flex: none; padding: 2px 9px; border-radius: 99px; background: var(--fill); color: var(--on); font-style: normal; font-size: 13px; font-weight: 600; }
+.notes button > .icon:last-child { flex: none; color: var(--muted); }
+.whoami { display: flex; align-items: center; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--steel-200); }
+.whoami .initials { width: 56px; height: 56px; font-size: 20px; }
+.whoami .grow { display: grid; }
+.whoami b { font: 400 24px/1.2 var(--serif); }
+.whoami small { color: var(--muted); }
+/* Dark mode: things that were drawn for a white page */
+/* The certificate stays white paper with dark ink in both themes, so its button must be dark too. */
+.cert .btn.ghost { background: #fff; color: #101935; border-color: #b9bfd0; box-shadow: inset 0 0 0 1.5px #b9bfd0; }
+:root[data-theme='dark'] .side { background: var(--steel-950); }
+:root[data-theme='dark'] .btn:disabled { opacity: .45; }
+@media (max-width: 760px) { .sidefoot .who { display: none; } }
