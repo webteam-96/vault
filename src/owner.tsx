@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addDays, fmt, go, inDays, names, reminders, rupee, TODAY, useStore, whoText, type Item, type Who } from './store'
 import { Count, DarkSwitch, Doc, Field, Icon, Otp, Screen, Seal, SealAnim, Tile } from './ui'
-import { DEMO, NO_SMS, answerPartner, deleteAccount, deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, requestDeleteCode, startSession, verifyCode } from './api'
+import { DEMO, NO_SMS, putName, answerPartner, deleteAccount, deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, requestDeleteCode, startSession, verifyCode } from './api'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
 import { DEMO as SAMPLE, openDemo } from './demo'
@@ -252,15 +252,34 @@ export function Account() {
     <Screen title="Your account" back="/home">
       <div className="profile">
         <span className="initials">{initials(s.name)}</span>
-        <span><b>{s.name || 'Your vault'}</b><small>{s.items.length} {s.items.length === 1 ? 'paper' : 'papers'}, {s.members.length} family {s.members.length === 1 ? 'member' : 'members'}</small></span>
+        <span className="grow"><b>{s.name || 'Add your name'}</b>{s.phone && <small>+91 {s.phone}</small>}<small>{s.items.length} {s.items.length === 1 ? 'paper' : 'papers'}, {s.members.length} family {s.members.length === 1 ? 'member' : 'members'}</small></span>
       </div>
       <div className="tray">
+        <a className="row" href="#/details"><i className="ico q1"><Icon n="family" size={20} /></i><span className="grow"><b>Edit your details</b><small>Your name, as family and borrowers see it</small></span><Icon n="next" /></a>
         <a className="row" href="#/password"><i className="ico q1"><Icon n="lock" size={20} /></i><span className="grow"><b>Change password</b></span><Icon n="next" /></a>
         {s.partners.length > 0 && <a className="row" href="#/partners"><i className="ico q4"><Icon n="eye" size={20} /></i><span className="grow"><b>Partner firms</b></span><Icon n="next" /></a>}
         <label className="row"><i className="ico q4"><Icon n="eye" size={20} /></i><span className="grow"><b>Dark mode</b></span><DarkSwitch /></label>
         <button className="row" onClick={async () => { await leave(); go('/welcome') }}><i className="ico q0"><Icon n="signout" size={20} /></i><span className="grow"><b>Sign out</b></span></button>
         <a className="row danger" href="#/delete-account"><i className="ico q5"><Icon n="trash" size={20} /></i><span className="grow"><b>Delete account</b><small>Removes your vault forever</small></span><Icon n="next" /></a>
       </div>
+    </Screen>
+  )
+}
+
+export function Profile() {
+  const { s, refresh } = useStore()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  return (
+    <Screen title="Your details" back="/account" foot={<><p role="alert" className="err">{err}</p><button className="btn" form="details" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></>}>
+      <form id="details" className="stack" onSubmit={async e => {
+        e.preventDefault()
+        setBusy(true); setErr('')
+        try { await putName(String(new FormData(e.currentTarget).get('name')).trim()); await refresh(); go('/account') } catch (x) { setErr((x as Error).message); setBusy(false) }
+      }}>
+        <Field label="Your name" hint="Shown to your family and to people you record a loan with."><input name="name" required maxLength={80} autoComplete="name" defaultValue={s.name ?? ''} /></Field>
+        <Field label="Mobile number" hint="This is how you sign in, so it cannot be changed here."><input value={'+91 ' + (s.phone ?? '')} readOnly disabled /></Field>
+      </form>
     </Screen>
   )
 }

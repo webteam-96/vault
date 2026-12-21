@@ -582,3 +582,6 @@ a.ledger:active > span { scale: .96; }
 .profile > span:last-child { display: grid; }
 .profile b { font: 400 24px/1.2 var(--serif); }
 .profile small { color: #f6d9d2; }
+
+/* A locked field looks locked. */
+input:disabled { background: var(--steel-100); color: var(--muted); border-style: dashed; cursor: not-allowed; }

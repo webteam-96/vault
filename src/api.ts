@@ -115,6 +115,7 @@ export const linkDispute = (link: string, reason: string, note: string) => call<
 
 // Phase 5: release settings, claims, family view, review
 export type Stage = 'raised' | 'review' | 'waiting' | 'released' | 'cancelled'
+export const putName = (name: string) => call<void>('PUT', '/me/name', { name })
 export const getMe = () => call<{ phone: string; hasKeys: boolean; name: string | null; isReviewer: boolean; partnerFirm: string | null }>('GET', '/me')
 export const getRelease = () => call<{ days: number; trusted: string[] }>('GET', '/release')
 export const putRelease = (days: number, trusted: string[]) => call<void>('PUT', '/release', { days, trusted })

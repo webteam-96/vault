@@ -36,6 +36,8 @@ export type State = {
   partners: PartnerAsk[]
   /** The person's own name, once they have given it (when inviting family or recording a loan). */
   name?: string
+  /** The mobile number this account signs in with. */
+  phone?: string
   /** A death report being filled in, between its two screens. */
   report?: { memberId: string; date: string }
   draft: Draft; newId?: string; lastLoan: string
@@ -82,7 +84,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const up = (p: Patch) => setS(s => ({ ...s, ...(typeof p === 'function' ? p(s) : p) }))
   const refresh = async (newId?: string) => {
     const [vault, rawLoans, release, alert, family, partners, me] = await Promise.all([loadVault(), getLoans(), getRelease(), getMyClaim(), loadFamily(), getMyPartners(), getMe()])
-    setS(st => ({ ...st, ...vault, loans: rawLoans.map(toLoan), release, alert, family, partners, name: me.name ?? undefined, newId, draft: {} }))
+    setS(st => ({ ...st, ...vault, loans: rawLoans.map(toLoan), release, alert, family, partners, name: me.name ?? undefined, phone: me.phone, newId, draft: {} }))
     setSignedIn(true)
   }
   const leave = async () => {

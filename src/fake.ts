@@ -172,6 +172,7 @@ const routes: Route[] = [
 
   // Account
   ['GET', /^\/me$/, ({ me }) => ({ phone: me.phone, hasKeys: !!me.keyBundle, name: me.name ?? null, isReviewer: REVIEWERS.includes(me.phone), partnerFirm: PARTNERS[me.phone] ?? null })],
+  ['PUT', /^\/me\/name$/, ({ me, b }) => { const n = typeof b.name === 'string' ? b.name.trim() : ''; if (!n || n.length > 80) no(400, 'Enter your name.'); me.name = n }],
   ['GET', /^\/me\/keys$/, ({ me }) => me.keyBundle ?? no(404)],
   ['PUT', /^\/me\/keys$/, ({ me, b }) => { if (me.keyBundle) no(409, 'Keys are already set for this account.'); me.keyBundle = b }],
   ['PUT', /^\/me\/keys\/password$/, ({ me, b }) => { if (!me.keyBundle) no(409, 'Set up your keys first.'); me.keyBundle!.password = { salt: b.salt, iv: b.iv, key: b.key } }],
