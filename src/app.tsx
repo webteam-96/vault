@@ -18,6 +18,7 @@ const ROUTES: Route[] = [
   { n: 3, path: '/secure', title: 'Set password and recovery key', role: 'Owner', el: () => <O.Secure /> },
   { path: '/unlock', title: 'Unlock your vault', role: 'Owner', el: () => <O.Unlock /> },
   { path: '/password', title: 'Change password', role: 'Owner', el: () => <O.Password /> },
+  { path: '/account', title: 'Your account', role: 'Owner', el: () => <O.Account /> },
   { path: '/partners', title: 'Partner firms', role: 'Owner', el: () => <O.Partners /> },
   { path: '/delete-account', title: 'Delete account', role: 'Owner', el: () => <O.DeleteAccount /> },
   { n: 4, path: '/home', title: 'Home', role: 'Owner', el: () => <O.Home /> },

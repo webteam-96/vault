@@ -573,3 +573,12 @@ a.ledger:active > span { scale: .96; }
 .track li:nth-child(2)::before { animation-delay: .15s; }
 .track li:nth-child(3)::before { animation-delay: .3s; }
 .track li:nth-child(4)::before { animation-delay: .45s; }
+
+/* Account lives behind the round initials button on Home. */
+.hello > .heroend { display: flex; gap: 10px; }
+.hero .iconbtn.me { background: #fdeee9; color: #7a1730; font-weight: 700; font-size: 15px; text-decoration: none; }
+.profile { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 20px; background: var(--wine); color: #fdeee9; animation: rise .5s var(--out) both; }
+.profile .initials { width: 56px; height: 56px; font-size: 20px; background: #fdeee9; color: #7a1730; }
+.profile > span:last-child { display: grid; }
+.profile b { font: 400 24px/1.2 var(--serif); }
+.profile small { color: #f6d9d2; }

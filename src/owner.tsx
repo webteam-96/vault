@@ -181,7 +181,7 @@ export function Password() {
   }
   if (done) return <Screen title="Change password" back="/home" foot={<a className="btn" href="#/home">Back to home</a>}><p className="banner"><Icon n="lock" /><span><b>Your password is changed.</b> Your recovery key is the same as before.</span></p></Screen>
   return (
-    <Screen title="Change password" back="/home">
+    <Screen title="Change password" back="/account">
       <form className="stack" onSubmit={e => { e.preventDefault(); save() }}>
         <Field label={using === 'password' ? 'Current password' : 'Your recovery key'} hint={using === 'recovery' ? 'The 24 characters you wrote down. Dashes and spaces do not matter.' : undefined}>
           <input key={using} type={using === 'password' ? 'password' : 'text'} autoComplete={using === 'password' ? 'current-password' : 'off'} autoCapitalize="characters" required value={secret} onChange={e => setSecret(e.target.value)} />
@@ -209,7 +209,10 @@ export function Home() {
       <div className="hero">
         <div className="hello">
           <span><h1>Namaste{s.name ? ', ' + s.name.split(' ')[0] : ''}</h1><small>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</small></span>
-          <a className="iconbtn" href="#/reminders" aria-label="Reminders"><Icon n="bell" /></a>
+          <span className="heroend">
+            <a className="iconbtn" href="#/reminders" aria-label="Reminders"><Icon n="bell" /></a>
+            <a className="iconbtn me" href="#/account" aria-label="Your account">{initials(s.name)}</a>
+          </span>
         </div>
         <a className="findbar" href="#/vault"><Icon n="search" size={20} />Search your vault</a>
       </div>
@@ -237,7 +240,20 @@ export function Home() {
           {next.map(r => <a className="row" key={r.href} href={r.href}><Icon n="clock" /><span className="grow"><b>{r.label}</b><small>{r.sub}</small></span><span className="end"><b className="soon">{inDays(r.date)}</b><time>{fmt(r.date)}</time></span></a>)}
         </div>
       )}
-      <div className="headrow"><h2>Account</h2></div>
+    </Screen>
+  )
+}
+
+const initials = (name?: string | null) => (name ?? '').split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'V'
+
+export function Account() {
+  const { s, leave } = useStore()
+  return (
+    <Screen title="Your account" back="/home">
+      <div className="profile">
+        <span className="initials">{initials(s.name)}</span>
+        <span><b>{s.name || 'Your vault'}</b><small>{s.items.length} {s.items.length === 1 ? 'paper' : 'papers'}, {s.members.length} family {s.members.length === 1 ? 'member' : 'members'}</small></span>
+      </div>
       <div className="tray">
         <a className="row" href="#/password"><i className="ico q1"><Icon n="lock" size={20} /></i><span className="grow"><b>Change password</b></span><Icon n="next" /></a>
         {s.partners.length > 0 && <a className="row" href="#/partners"><i className="ico q4"><Icon n="eye" size={20} /></i><span className="grow"><b>Partner firms</b></span><Icon n="next" /></a>}
@@ -257,7 +273,7 @@ export function Partners() {
     try { await answerPartner(id, allow); await refresh() } catch (e) { setErr((e as Error).message) }
   }
   return (
-    <Screen title="Partner firms" back="/home">
+    <Screen title="Partner firms" back="/account">
       <p>A firm you allow sees that you use Vault and how many of your reminders fall in the next 30 days. It never sees your items, your loans or any names.</p>
       {s.partners.length === 0 && <p className="empty">No firm has asked yet.</p>}
       {s.partners.map(p => (
@@ -284,7 +300,7 @@ export function DeleteAccount() {
   }
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`
   return (
-    <Screen title="Delete account" back="/home" tone="grave">
+    <Screen title="Delete account" back="/account" tone="grave">
       <p className="lead"><b>This deletes your vault forever.</b></p>
       <p>{n(s.items.length, 'item', 'items')}, {n(s.members.length, 'family member', 'family members')} and {n(s.loans.length, 'loan', 'loans')} are removed. Your family will never receive what you left for them. No one at Vault can bring it back.</p>
       {!sent ? <button className="btn danger" onClick={send}>Send me a code to delete</button>
