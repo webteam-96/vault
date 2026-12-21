@@ -79,8 +79,10 @@ function Certificate({ c }: { c: api.ReviewClaim }) {
 
 // the review list holds open claims only, so a cancelled claim never reaches these
 const STAGES: string[] = ['raised', 'review', 'waiting', 'released']
+const NEEDS_YOU = ['review', 'raised', 'waiting', 'released']
 const STAGE_NAME: Record<string, string> = { raised: 'Reported', review: 'In review', waiting: 'Waiting period', released: 'Released' }
 const STAGE_PILL: Record<string, string> = { raised: 'waiting', review: 'info', waiting: 'waiting', released: 'confirmed' }
+const phone = (p: string) => `+91 ${p.slice(0, 5)} ${p.slice(5)}`
 const initials = (name: string) => name.split(/\s+/).map(w => w[0]).filter(c => /[a-z]/i.test(c ?? '')).slice(0, 2).join('').toUpperCase()
 
 function ClaimCard({ c, reload }: { c: api.ReviewClaim; reload: () => Promise<void> }) {
@@ -101,15 +103,19 @@ function ClaimCard({ c, reload }: { c: api.ReviewClaim; reload: () => Promise<vo
   ]
   const skip = (import.meta.env.DEV || api.DEMO) && <button className="btn ghost" onClick={() => act(() => api.skipWait(c.id))}>{api.DEMO ? 'Skip the wait' : 'Development only: skip the wait'}</button>
   return (
-    <article className="claim">
+    <details className="claim" open={c.stage === 'review'}>
+      <summary>
       <header className="claimhead">
         <span className="initials">{initials(c.ownerName)}</span>
         <span className="grow"><h2>{c.ownerName}</h2><small>Death reported by {c.claimantName} ({c.relation.toLowerCase()}) on {when(c.raisedAt)}</small></span>
         <span className={'pill ' + STAGE_PILL[c.stage]}>{STAGE_NAME[c.stage]}{c.paused ? ', paused' : ''}</span>
+        <Icon n="next" size={20} />
       </header>
       <ol className="track" aria-label="Progress of this claim">
         {STAGES.map((st, i) => <li key={st} className={i < STAGES.indexOf(c.stage) ? 'done' : st === c.stage ? 'now' : ''} aria-current={st === c.stage ? 'step' : undefined}>{STAGE_NAME[st]}</li>)}
       </ol>
+      </summary>
+      <div className="claimbody">
       {c.stage === 'raised' ? <>
         <p className="hint">The owner has been alerted and can cancel until {when(c.reviewAt)}. Review opens after that.</p>
         {skip}
@@ -147,7 +153,8 @@ function ClaimCard({ c, reload }: { c: api.ReviewClaim; reload: () => Promise<vo
         </div>}
       </>}
       <p role="alert" className="err">{err}</p>
-    </article>
+      </div>
+    </details>
   )
 }
 
@@ -155,8 +162,8 @@ function Shell({ title = 'Vault review', me, onOut, children }: { title?: string
   return (
     <div className="web">
       <header className="webbar">
-        <b>{title}</b>
-        <span><label className="themesw">Dark mode <DarkSwitch /></label>{me && <>Signed in as +91 {me.phone} <button className="btn ghost small" onClick={onOut}>Sign out</button></>}</span>
+        <span className="brandmark"><Seal size={36} /><b>{title}</b></span>
+        <span><label className="themesw">Dark mode <DarkSwitch /></label>{me && <><span className="who"><Icon n="lock" size={15} />{phone(me.phone)}</span><button className="btn ghost small" onClick={onOut}>Sign out</button></>}</span>
       </header>
       <main>{children}</main>
     </div>
@@ -167,19 +174,34 @@ export function Review() {
   const [me, setMe] = useState<Me>()
   const [claims, setClaims] = useState<api.ReviewClaim[]>()
   const [err, setErr] = useState('')
+  const [stage, setStage] = useState('') // '' shows every stage
+  const [q, setQ] = useState('')
   const reload = async () => { try { setClaims(await api.getReviewClaims()); setErr('') } catch (e) { setErr((e as Error).message) } }
   useEffect(() => { if (me?.isReviewer) reload() }, [me])
   const out = async () => { await api.signOut(); setMe(undefined); setClaims(undefined) }
   if (!me) return <Shell onOut={out}><StaffSignIn title="Reviewer sign-in" kind="review" onDone={setMe} /></Shell>
   if (!me.isReviewer) return <Shell me={me} onOut={out}><h1>Claim review</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault reviewer.</b> Sign out and use your staff number.</span></p></Shell>
+  // Claims a reviewer can act on come first; finished ones last.
+  const shown = (claims ?? []).filter(c => (!stage || c.stage === stage) && c.ownerName.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => NEEDS_YOU.indexOf(a.stage) - NEEDS_YOU.indexOf(b.stage))
   return (
     <Shell me={me} onOut={out}>
       <div className="pagehead"><h1>Claim review</h1>{claims && <button className="btn ghost small" onClick={reload}>Check for new claims</button>}</div>
-      {claims && claims.length > 0 && <dl className="stats">{STAGES.map(st => <div key={st}><dt>{STAGE_NAME[st]}</dt><dd>{claims.filter(c => c.stage === st).length}</dd></div>)}</dl>}
+      {claims && claims.length > 0 && <>
+        <div className="stats" role="group" aria-label="Show one stage">
+          {STAGES.map(st => <button key={st} aria-pressed={stage === st} onClick={() => setStage(stage === st ? '' : st)}><span>{STAGE_NAME[st]}</span><b>{claims.filter(c => c.stage === st).length}</b></button>)}
+        </div>
+        <div className="toolbar">
+          <label className="search"><Icon n="search" size={18} /><input type="search" placeholder="Search by name" aria-label="Search claims by name" value={q} onChange={e => setQ(e.target.value)} /></label>
+          <span className="hint">{shown.length} of {claims.length} claims{stage ? ', ' + STAGE_NAME[stage].toLowerCase() : ', the ones that need you first'}</span>
+          {(stage || q) && <button className="btn ghost small" onClick={() => { setStage(''); setQ('') }}>Show all</button>}
+        </div>
+      </>}
       <p role="alert" className="err">{err}</p>
       {!claims ? <p className="empty">Loading claims…</p>
         : claims.length === 0 ? <p className="empty">No claims are waiting for review.</p>
-        : claims.map(c => <ClaimCard key={c.id} c={c} reload={reload} />)}
+        : shown.length === 0 ? <p className="empty">No claim matches. Clear the search or choose another stage.</p>
+        : shown.map(c => <ClaimCard key={c.id} c={c} reload={reload} />)}
     </Shell>
   )
 }
@@ -189,6 +211,8 @@ export function Partner() {
   const [data, setData] = useState<api.PartnerData>()
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
+  const [show, setShow] = useState<'all' | 'active' | 'due'>('all')
+  const [q, setQ] = useState('')
   const reload = async () => { try { setData(await api.getPartnerClients()); setErr('') } catch (e) { setErr((e as Error).message) } }
   useEffect(() => { if (me?.partnerFirm) reload() }, [me])
   const out = async () => { await api.signOut(); setMe(undefined); setData(undefined); setMsg('') }
@@ -207,22 +231,30 @@ export function Partner() {
   }
   const clients = data?.clients ?? []
   const active = clients.filter(c => c.status === 'active')
+  const due = active.filter(c => (c.renewals ?? 0) > 0)
+  const rank = (c: typeof clients[number]) => (c.status === 'active' ? 1000 + (c.renewals ?? 0) : 0)
+  const shown = (show === 'active' ? active : show === 'due' ? due : clients).filter(c => c.phone.includes(q.replace(/\D/g, ''))).sort((a, b) => rank(b) - rank(a))
   return (
     <Shell title={T} me={me} onOut={out}>
       <div className="pagehead"><h1>{me.partnerFirm}</h1>{data && <button className="btn ghost small" onClick={reload}>Refresh</button>}</div>
       <p className="privacy"><Icon n="lock" size={18} />You see who has allowed you and how many renewals are due, never what is inside a vault.</p>
-      <dl className="stats">
-        <div><dt>Clients invited</dt><dd>{clients.length}</dd></div>
-        <div><dt>Clients active</dt><dd>{active.length}</dd></div>
-        <div><dt>Renewals due in 30 days</dt><dd>{active.reduce((a, c) => a + (c.renewals ?? 0), 0)}</dd></div>
-      </dl>
+      <div className="stats" role="group" aria-label="Show a group of clients">
+        <button aria-pressed={show === 'all'} onClick={() => setShow('all')}><span>Clients invited</span><b>{clients.length}</b></button>
+        <button aria-pressed={show === 'active'} onClick={() => setShow('active')}><span>Clients active</span><b>{active.length}</b></button>
+        <button aria-pressed={show === 'due'} onClick={() => setShow('due')}><span>Renewals due in 30 days</span><b>{active.reduce((a, c) => a + (c.renewals ?? 0), 0)}</b></button>
+      </div>
       <div className="review">
         <section aria-label="Clients">
-          {!data ? <p className="empty">Loading clients…</p> : clients.length === 0 ? <p className="empty">No clients yet. Add their mobile numbers to start.</p> : (
+          {clients.length > 0 && <div className="toolbar">
+            <label className="search"><Icon n="search" size={18} /><input type="search" inputMode="numeric" placeholder="Search by mobile number" aria-label="Search clients by mobile number" value={q} onChange={e => setQ(e.target.value)} /></label>
+            <span className="hint">{shown.length} of {clients.length} clients</span>
+          </div>}
+          {!data ? <p className="empty">Loading clients…</p> : clients.length === 0 ? <p className="empty">No clients yet. Add their mobile numbers to start.</p>
+            : shown.length === 0 ? <p className="empty">No client matches. Clear the search or choose another group.</p> : (
             <div className="tablewrap">
               <table>
                 <thead><tr><th>Mobile</th><th>Status</th><th>Invited</th><th>Renewals</th></tr></thead>
-                <tbody>{clients.map(c => <tr key={c.phone}><td>{c.phone}</td><td><span className={'pill ' + (c.status === 'active' ? 'confirmed' : 'waiting')}>{c.status === 'active' ? 'Active' : 'Invited'}</span></td><td>{when(c.invitedAt)}</td><td>{c.renewals ?? ''}</td></tr>)}</tbody>
+                <tbody>{shown.map(c => <tr key={c.phone}><td><span className="initials">{c.phone.slice(-2)}</span>{phone(c.phone)}</td><td><span className={'pill ' + (c.status === 'active' ? 'confirmed' : 'waiting')}>{c.status === 'active' ? 'Active' : 'Invited'}</span></td><td>{when(c.invitedAt)}</td><td>{c.status !== 'active' ? <small>Not shared yet</small> : c.renewals ? <span className="pill info">{c.renewals} due</span> : <small>None due</small>}</td></tr>)}</tbody>
               </table>
             </div>
           )}
