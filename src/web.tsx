@@ -5,6 +5,17 @@ import { DarkSwitch, Field, Icon, Otp, Seal } from './ui'
 
 const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
 type Me = { phone: string; isReviewer: boolean; partnerFirm: string | null }
+// Who is signed in, shared by the two dashboards so a number that signs in on the wrong page lands on its own.
+let current: Me | undefined
+const useMe = (page: 'review' | 'partner') => {
+  const [me, set] = useState(current)
+  const setMe = (m?: Me) => {
+    current = m; set(m)
+    const right = !m ? page : m.isReviewer && (page === 'review' || !m.partnerFirm) ? 'review' : m.partnerFirm ? 'partner' : page
+    if (right !== page) location.hash = '#/' + right
+  }
+  return [me, setMe] as const
+}
 
 // Staff sign in with their mobile number, like everyone else. The server decides who is a reviewer.
 // ponytail: the staff session lives in memory only, so a reload signs the reviewer out.
@@ -212,7 +223,7 @@ const nextStep = (c: api.ReviewClaim) =>
   : `Give the ${c.approvals.length ? 'second' : 'first'} approval`
 
 export function Review() {
-  const [me, setMe] = useState<Me>()
+  const [me, setMe] = useMe('review')
   const [claims, setClaims] = useState<api.ReviewClaim[]>()
   const [err, setErr] = useState('')
   const [tab, setTab] = useState('overview')
@@ -301,7 +312,7 @@ export function Review() {
 }
 
 export function Partner() {
-  const [me, setMe] = useState<Me>()
+  const [me, setMe] = useMe('partner')
   const [data, setData] = useState<api.PartnerData>()
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
