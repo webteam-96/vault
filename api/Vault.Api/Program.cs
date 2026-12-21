@@ -16,7 +16,11 @@ builder.Services.AddAuthorization();
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
-    scope.ServiceProvider.GetRequiredService<VaultDb>().EnsureSchema();
+{
+    var db = scope.ServiceProvider.GetRequiredService<VaultDb>();
+    db.EnsureSchema();
+    if (app.Environment.IsDevelopment()) Seed.Run(db, app.Configuration);
+}
 
 app.UseExceptionHandler();
 app.UseAuthentication();

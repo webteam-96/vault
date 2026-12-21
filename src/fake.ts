@@ -30,7 +30,7 @@ type Db = {
   members: Member[]; items: Item[]; loans: Loan[]; release: Record<string, { days: number; trusted: string[] }>; claims: Claim[]; clients: Client[]; n: number
 }
 
-const KEY = 'vault-demo'
+const KEY = 'vault-demo-2' // the number changes when the sample data does, so old browsers start again
 const id = () => crypto.randomUUID()
 const iso = (daysFromNow = 0) => new Date(Date.now() + daysFromNow * 864e5).toISOString()
 const dateIn = (days = 0) => new Date(Date.now() + days * 864e5 + 5.5 * 36e5).toISOString().slice(0, 10) // India time, like the server
@@ -44,7 +44,7 @@ const stage = (c: Claim) =>
   : Date.now() >= Date.parse(c.reviewAt) ? 'review' : 'raised'
 
 /** A sample certificate, so a reviewer has something to open. */
-const cert = (name: string, date: string) => btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="760" font-family="Georgia,serif"><rect width="600" height="760" fill="#fbfaf5"/><rect x="18" y="18" width="564" height="724" fill="none" stroke="#8e1b2b" stroke-width="3"/><text x="300" y="96" font-size="30" text-anchor="middle" fill="#2c1019">Certificate of Death</text><text x="300" y="128" font-size="15" text-anchor="middle" fill="#7a5d65">Sample document for the Vault demo</text><text x="70" y="220" font-size="19" fill="#2c1019">Name of the deceased: ${name}</text><text x="70" y="264" font-size="19" fill="#2c1019">Date of death: ${date}</text><text x="70" y="308" font-size="19" fill="#2c1019">Place of death: Pune, Maharashtra</text><text x="70" y="352" font-size="19" fill="#2c1019">Registration number: D-2026-04417</text><circle cx="470" cy="610" r="52" fill="#8e1b2b"/><text x="470" y="617" font-size="15" text-anchor="middle" fill="#fff">REGISTRAR</text></svg>`)
+const cert = (name: string, date: string) => btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="760" font-family="Georgia,serif"><rect width="600" height="760" fill="#fbfaf5"/><rect x="18" y="18" width="564" height="724" fill="none" stroke="#8e1b2b" stroke-width="3"/><text x="300" y="96" font-size="30" text-anchor="middle" fill="#2c1019">Certificate of Death</text><text x="300" y="128" font-size="15" text-anchor="middle" fill="#7a5d65">Sample document</text><text x="70" y="220" font-size="19" fill="#2c1019">Name of the deceased: ${name}</text><text x="70" y="264" font-size="19" fill="#2c1019">Date of death: ${date}</text><text x="70" y="308" font-size="19" fill="#2c1019">Place of death: Pune, Maharashtra</text><text x="70" y="352" font-size="19" fill="#2c1019">Registration number: D-2026-04417</text><circle cx="470" cy="610" r="52" fill="#8e1b2b"/><text x="470" y="617" font-size="15" text-anchor="middle" fill="#fff">REGISTRAR</text></svg>`)
 
 function seed(): Db {
   const db: Db = { users: [], sessions: {}, otps: {}, members: [], items: [], loans: [], release: {}, claims: [], clients: [], n: 1 }
@@ -58,7 +58,7 @@ function seed(): Db {
   }
   const paper = (ownerId: string, title: string, type: string, renewsIn: number | null, who = 'me', access: Access[] = []) => db.items.push({
     id: id(), ownerId, tab: 'family', kind: 'note', sealed: false, who, wrappedKey: null, reminder: renewsIn === null ? null : dateIn(renewsIn),
-    body: JSON.stringify({ title, type, fields: [['Note', 'Sample paper for the demo.']], raw: { date: renewsIn === null ? '' : dateIn(renewsIn), amount: '', note: 'Sample paper for the demo.' } }),
+    body: JSON.stringify({ title, type, fields: [['Note', 'Sample paper.']], raw: { date: renewsIn === null ? '' : dateIn(renewsIn), amount: '', note: 'Sample paper.' } }),
     fileName: null, fileType: null, file: null, at: iso(-20), access,
   })
   const claim = (o: ReturnType<typeof owner>, raisedDaysAgo: number, more: Partial<Claim>, agreed = 2) => db.claims.push({
@@ -68,8 +68,8 @@ function seed(): Db {
   })
   const both = (daysAgo: number) => REVIEWERS.map(phone => ({ phone, at: iso(-daysAgo) }))
 
-  // The sample owner from "See a demo" (9811100021) is this person's brother and this firm's invited client.
-  const ramesh = owner('Ramesh Kulkarni', '9822000001', 14, [['Anita Kulkarni', 'Wife', '9822000011'], ['Rohan Kulkarni', 'Son', '9822000012'], ['Mahesh Joshi', 'Brother', '9811100021']])
+  // The sample owner from "See a demo" (9811100031) is this person's brother and this firm's invited client.
+  const ramesh = owner('Ramesh Kulkarni', '9822000001', 14, [['Anita Kulkarni', 'Wife', '9822000011'], ['Rohan Kulkarni', 'Son', '9822000012'], ['Mahesh Joshi', 'Brother', '9811100031']])
   paper(ramesh.u.id, 'Family land papers, Satara', 'Property paper', null, 'now', [{ id: ramesh.ms[2].id }])
   paper(ramesh.u.id, 'Car insurance', 'Insurance policy', 8)
   paper(ramesh.u.id, 'Term policy', 'Insurance policy', 19)
@@ -85,10 +85,27 @@ function seed(): Db {
   const kamala = owner('Kamala Reddy', '9822000006', 7, [['Ravi Reddy', 'Son', '9822000061'], ['Divya Reddy', 'Daughter', '9822000062']])
   claim(kamala, 20, { certVerified: true, approvals: both(10), releaseAt: iso(-3) })
 
+  const vinod = owner('Vinod Agarwal', '9822000007', 14, [['Sarita Agarwal', 'Wife', '9822000071'], ['Nikhil Agarwal', 'Son', '9822000072']])
+  paper(vinod.u.id, 'Shop insurance', 'Insurance policy', 5)
+  paper(vinod.u.id, 'Fixed deposit', 'Bank or investment', 24)
+  claim(vinod, 1, {}, 1)
+  const shobha = owner('Shobha Menon', '9822000008', 14, [['Deepa Menon', 'Daughter', '9822000081'], ['Ajay Menon', 'Son', '9822000082']])
+  paper(shobha.u.id, 'Home loan papers', 'Bank or investment', 15)
+  claim(shobha, 4, { needsMore: true })
+  const joseph = owner("Joseph D'Souza", '9822000009', 30, [["Maria D'Souza", 'Wife', '9822000091'], ["Kevin D'Souza", 'Son', '9822000092']])
+  claim(joseph, 9, { certVerified: true, approvals: both(2), releaseAt: iso(28), paused: true })
+  const anil = owner('Anil Bhosale', '9822000010', 7, [['Sunanda Bhosale', 'Wife', '9822000101'], ['Tejas Bhosale', 'Son', '9822000102']])
+  claim(anil, 30, { certVerified: true, approvals: both(18), releaseAt: iso(-11) })
+  const rekha = owner('Rekha Pandey', '9822000011', 14, [['Amit Pandey', 'Son', '9822000111'], ['Pooja Pandey', 'Daughter', '9822000112']])
+  paper(rekha.u.id, 'Health insurance', 'Insurance policy', 3)
+  paper(rekha.u.id, 'Locker rent', 'Bill or receipt', 27)
+
   const firm = Object.keys(PARTNERS)[0]
   const client = (phone: string, status: string, daysAgo: number) => db.clients.push({ id: db.n++, partnerPhone: firm, phone, status, invitedAt: iso(-daysAgo) })
   client(ramesh.u.phone, 'active', 40); client(lata.u.phone, 'active', 33); client(gopal.u.phone, 'active', 21)
-  client('9811100021', 'invited', 2); client('9833300007', 'invited', 9); client('9833300008', 'invited', 15); client('9833300009', 'declined', 26)
+  client(vinod.u.phone, 'active', 18); client(shobha.u.phone, 'active', 12); client(rekha.u.phone, 'active', 6)
+  client('9811100031', 'invited', 2); client('9833300007', 'invited', 9); client('9833300008', 'invited', 15); client('9833300010', 'invited', 4)
+  client('9833300011', 'invited', 1); client('9833300009', 'declined', 26); client('9833300012', 'declined', 30)
   return db
 }
 

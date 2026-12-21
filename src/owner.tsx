@@ -5,7 +5,8 @@ import { Count, DarkSwitch, Doc, Field, Icon, Otp, Screen, Seal, SealAnim, Tile 
 import { DEMO, NO_SMS, answerPartner, deleteAccount, deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, requestDeleteCode, startSession, verifyCode } from './api'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
-import { openDemo } from './demo'
+import { DEMO as SAMPLE, openDemo } from './demo'
+const DEMO_PHONE = SAMPLE.phone
 
 const MAX_FILE = 8 * 1024 * 1024
 
@@ -28,6 +29,12 @@ export function Welcome() {
     setBusy(true); setErr('')
     try { await openDemo(); await refresh(); go('/home') } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
+  // The first visit opens the sample account by itself, so nobody starts on an empty app. After signing out it stays out.
+  useEffect(() => {
+    if (signedIn) return go('/home') // someone already signed in has no use for the Welcome screen
+    if (!(import.meta.env.DEV || DEMO) || localStorage.getItem('vault-sample-opened') === DEMO_PHONE) return
+    void demo().then(() => localStorage.setItem('vault-sample-opened', DEMO_PHONE))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Screen tone="welcome" foot={signedIn ? <a className="btn light" href="#/home">Open my vault</a> : <>
       <a className="btn light" href="#/signup">Get started</a>
