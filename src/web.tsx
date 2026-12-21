@@ -181,7 +181,7 @@ function Shell({ title = 'Vault review', onOut, children }: { title?: string; me
 
 // The signed-in layout: a side menu on the left, the page on the right.
 type Nav = [key: string, label: string, icon: string, count?: number]
-function Dash({ role, me, onOut, nav, tab, onTab, children }: { role: string; me: Me; onOut: () => void; nav: Nav[]; tab: string; onTab: (t: string) => void; children: ReactNode }) {
+function Dash({ role, title, me, onOut, nav, tab, onTab, unread, children }: { role: string; title: string; me: Me; onOut: () => void; nav: Nav[]; tab: string; onTab: (t: string) => void; unread: number; children: ReactNode }) {
   return (
     <div className="web dash">
       <aside className="side">
@@ -190,12 +190,20 @@ function Dash({ role, me, onOut, nav, tab, onTab, children }: { role: string; me
           {nav.map(([k, label, icon, n]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => onTab(k)}><Icon n={icon} size={20} />{label}{!!n && <em>{n}</em>}</button>)}
         </nav>
         <div className="sidefoot">
-          <span className="who"><Icon n="user" size={18} /><span>{me.name && <b>{me.name}</b>}{phone(me.phone)}</span></span>
           <label className="themesw">Dark mode <DarkSwitch /></label>
           <button className="sideout" onClick={onOut}><Icon n="signout" size={20} />Sign out</button>
         </div>
       </aside>
-      <main>{children}</main>
+      <div className="dashmain">
+        <header className="topbar">
+          <span className="grow"><b>{title}</b><small>{today()}</small></span>
+          <button className="bell" aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'} aria-current={tab === 'notes' ? 'page' : undefined} onClick={() => onTab('notes')}><Icon n="bell" size={22} />{unread > 0 && <em>{unread}</em>}</button>
+          <button className="me" aria-label="Your profile" aria-current={tab === 'profile' ? 'page' : undefined} onClick={() => onTab('profile')}>
+            <span className="initials">{initials(me.name ?? '') || me.phone.slice(-2)}</span><span><b>{me.name || 'Add your name'}</b><small>{phone(me.phone)}</small></span>
+          </button>
+        </header>
+        <main>{children}</main>
+      </div>
     </div>
   )
 }
@@ -224,7 +232,7 @@ function Notes({ notes, read, mark }: { notes: Note[]; read: string[]; mark: (id
   </>
 }
 
-function Profile({ me, role, onSaved }: { me: Me; role: string; onSaved: (m: Me) => void }) {
+function Profile({ me, role, onSaved, onOut }: { me: Me; role: string; onSaved: (m: Me) => void; onOut: () => void }) {
   const [name, setName] = useState(me.name ?? '')
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
@@ -234,17 +242,23 @@ function Profile({ me, role, onSaved }: { me: Me; role: string; onSaved: (m: Me)
   }
   return <>
     <div className="pagehead"><div><h1>Your profile</h1><p className="hint">How you appear in Vault</p></div></div>
-    <section className="panel narrow">
-      <div className="whoami"><span className="initials">{initials(me.name ?? '') || me.phone.slice(-2)}</span><span className="grow"><b>{me.name || 'Add your name'}</b><small>{role}</small></span></div>
-      <form className="stack" onSubmit={e => { e.preventDefault(); save() }}>
-        <label className="field"><span>Your name</span><input value={name} maxLength={60} autoComplete="name" onChange={e => { setName(e.target.value); setMsg('') }} /></label>
+    <div className="grid3">
+      <section className="panel">
+        <div className="whoami"><span className="initials">{initials(me.name ?? '') || me.phone.slice(-2)}</span><span className="grow"><b>{me.name || 'Add your name'}</b><small>{role}</small></span></div>
+        <form className="stack" onSubmit={e => { e.preventDefault(); save() }}>
+          <label className="field"><span>Your name</span><input value={name} maxLength={60} autoComplete="name" onChange={e => { setName(e.target.value); setMsg('') }} /></label>
+          <button className="btn">Save changes</button>
+          <p role="status" className="hint">{msg}</p>
+          <p role="alert" className="err">{err}</p>
+        </form>
+      </section>
+      <section className="panel">
+        <h2>Sign-in details</h2>
         <label className="field"><span>Mobile number</span><input disabled value={phone(me.phone)} /><small>This is how you sign in, so it cannot be changed here.</small></label>
         <label className="field"><span>Role</span><input disabled value={role} /><small>Set by Vault. Ask Vault support to change it.</small></label>
-        <button className="btn">Save changes</button>
-        <p role="status" className="hint">{msg}</p>
-        <p role="alert" className="err">{err}</p>
-      </form>
-    </section>
+        <button className="btn ghost small" onClick={onOut}><Icon n="signout" size={18} />Sign out</button>
+      </section>
+    </div>
   </>
 }
 
@@ -300,10 +314,10 @@ export function Review() {
     return { id: c.id + ':' + key, icon, title, sub: nextStep(c), go: () => setOpenId(c.id) }
   })
   const unread = notes.filter(n => !read.includes(n.id)).length
-  const nav: Nav[] = [['overview', 'Overview', 'home'], ['claims', 'Claims', 'file', yours.length], ['notes', 'Notifications', 'bell', unread], ['profile', 'Your profile', 'user']]
-  const frame = (body: ReactNode) => <Dash role="Claim review" me={me} onOut={out} nav={nav} tab={tab} onTab={go}>{body}<p role="alert" className="err">{err}</p></Dash>
+  const nav: Nav[] = [['overview', 'Overview', 'home'], ['claims', 'Claims', 'file', yours.length]]
+  const frame = (body: ReactNode) => <Dash role="Claim review" title="Claim review" unread={unread} me={me} onOut={out} nav={nav} tab={tab} onTab={go}>{body}<p role="alert" className="err">{err}</p></Dash>
   if (!me.isReviewer) return frame(<><h1>Claim review</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault reviewer.</b> Sign out and use your staff number.</span></p></>)
-  if (tab === 'profile') return frame(<Profile me={me} role="Vault reviewer" onSaved={setMe} />)
+  if (tab === 'profile') return frame(<Profile me={me} role="Vault reviewer" onSaved={setMe} onOut={out} />)
   if (!claims) return frame(<p className="empty">Loading claims…</p>)
 
   const open = all.find(c => c.id === openId)
@@ -317,7 +331,7 @@ export function Review() {
   const who = (c: api.ReviewClaim, sub: string) => <><span className="initials">{initials(c.ownerName)}</span><span className="grow"><b>{c.ownerName}</b><small>{sub}</small></span></>
 
   if (tab === 'overview') return frame(<>
-    <div className="pagehead"><div><h1>Overview</h1><p className="hint">{today()}</p></div>{refresh}</div>
+    <div className="pagehead"><div><h1>Overview</h1><p className="hint">{all.length} claims, {yours.length} waiting for you</p></div>{refresh}</div>
     <div className="kpis">
       <Kpi label="Need your action" value={yours.length} sub="In review, waiting for you" icon="alert" onClick={() => go('claims', 'review')} />
       <Kpi label="Newly reported" value={count('raised')} sub="Owner can still cancel" icon="bell" onClick={() => go('claims', 'raised')} />
@@ -408,31 +422,42 @@ export function Partner() {
     ...(invited.length ? [{ id: 'invited:' + invited.length, icon: 'clock', title: `${invited.length} invited ${invited.length === 1 ? 'client has' : 'clients have'} not allowed your firm yet`, sub: 'Ask them to open the Vault app', go: () => go('clients', 'invited') }] : []),
   ]
   const unread = notes.filter(n => !read.includes(n.id)).length
-  const nav: Nav[] = [['overview', 'Overview', 'home'], ['clients', 'Clients', 'family', clients.length], ['invite', 'Invite clients', 'plus'], ['notes', 'Notifications', 'bell', unread], ['profile', 'Your profile', 'user']]
-  const frame = (body: ReactNode) => <Dash role="For partners" me={me} onOut={out} nav={nav} tab={tab} onTab={t => go(t)}>{body}</Dash>
+  const nav: Nav[] = [['overview', 'Overview', 'home'], ['clients', 'Clients', 'family', clients.length], ['invite', 'Invite clients', 'plus']]
+  const frame = (body: ReactNode) => <Dash role="For partners" title={me.partnerFirm ?? 'Vault for partners'} unread={unread} me={me} onOut={out} nav={nav} tab={tab} onTab={t => go(t)}>{body}</Dash>
   if (!me.partnerFirm) return frame(<><h1>Partner dashboard</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault partner.</b> Sign out and use your firm's registered number.</span></p></>)
-  if (tab === 'profile') return frame(<Profile me={me} role={me.partnerFirm} onSaved={setMe} />)
+  if (tab === 'profile') return frame(<Profile me={me} role={me.partnerFirm} onSaved={setMe} onOut={out} />)
   if (tab === 'notes') return frame(<Notes notes={notes} read={read} mark={mark} />)
   const refresh = <button className="btn ghost small" onClick={reload}>Refresh</button>
   const privacy = <p className="privacy"><Icon n="lock" size={18} />You see who has allowed you and how many renewals are due, never what is inside a vault.</p>
 
   if (tab === 'invite') return frame(<>
     <div className="pagehead"><div><h1>Invite clients</h1><p className="hint">{me.partnerFirm}</p></div></div>
-    <section aria-label="Invite clients" className="panel narrow">
-      <form className="stack" onSubmit={async e => { e.preventDefault(); const t = e.currentTarget.elements.namedItem('phones') as HTMLTextAreaElement; await invite(t.value); t.value = '' }}>
-        <label className="field"><span>Mobile numbers</span>
-          <textarea name="phones" rows={6} required placeholder={'9820012345\n9833398765'} />
-          <small>Paste mobile numbers, one per line or separated by commas. Vault does not send messages yet: ask each client to open the Vault app, where they see your request and choose to allow it. Until they allow it, a client stays "Invited".</small>
-        </label>
-        <button className="btn">Add clients</button>
-        <p role="status" className="hint">{msg}</p>
-        <p role="alert" className="err">{err}</p>
-      </form>
-    </section>
+    <div className="grid3">
+      <section aria-label="Invite clients" className="panel">
+        <form className="stack" onSubmit={async e => { e.preventDefault(); const t = e.currentTarget.elements.namedItem('phones') as HTMLTextAreaElement; await invite(t.value); t.value = '' }}>
+          <label className="field"><span>Mobile numbers</span>
+            <textarea name="phones" rows={6} required placeholder={'9820012345\n9833398765'} />
+            <small>One per line, or separated by commas.</small>
+          </label>
+          <button className="btn">Add clients</button>
+          <p role="status" className="hint">{msg}</p>
+          <p role="alert" className="err">{err}</p>
+        </form>
+      </section>
+      <section className="panel">
+        <h2>What happens next</h2>
+        <ol className="steps">
+          <li><b>You add the numbers.</b> Each client appears on your list as "Invited".</li>
+          <li><b>You tell the client.</b> Vault does not send messages yet, so ask each client to open the Vault app.</li>
+          <li><b>The client chooses.</b> They see your request in the app and allow or decline it.</li>
+          <li><b>They become "Active".</b> From then on you see how many renewals are due, never the papers.</li>
+        </ol>
+      </section>
+    </div>
   </>)
 
   if (tab === 'overview') return frame(<>
-    <div className="pagehead"><div><h1>{me.partnerFirm}</h1><p className="hint">{today()}</p></div>{data && refresh}</div>
+    <div className="pagehead"><div><h1>Overview</h1><p className="hint">{clients.length} clients, {renewals} renewals due</p></div>{data && refresh}</div>
     <div className="kpis">
       <Kpi label="Renewals due in 30 days" value={renewals} sub={`Across ${due.length} clients`} icon="bell" onClick={() => go('clients', 'due')} />
       <Kpi label="Clients invited" value={clients.length} sub="Everyone on your list" icon="family" onClick={() => go('clients')} />

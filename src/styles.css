@@ -729,3 +729,28 @@ td .btn.small { margin: 0; min-height: 36px; }
 :root[data-theme='dark'] .side { background: var(--steel-950); }
 :root[data-theme='dark'] .btn:disabled { opacity: .45; }
 @media (max-width: 760px) { .sidefoot .who { display: none; } }
+
+/* Web dashboard: a top header with notifications and profile; pages use the full width */
+.dashmain { min-width: 0; display: flex; flex-direction: column; }
+.dash main { max-width: none; padding-top: 24px; }
+.topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 10px 32px; background: var(--paper); box-shadow: 0 1px 0 var(--steel-200); }
+.topbar .grow { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.topbar .grow b { font: 400 21px/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar small { color: var(--muted); font-size: 13.5px; }
+.topbar button { display: flex; align-items: center; gap: 10px; min-height: 48px; border: 0; border-radius: 99px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background-color .15s; }
+.topbar button:hover, .topbar button[aria-current='page'] { background: var(--steel-100); }
+.topbar .bell { position: relative; flex: none; justify-content: center; width: 48px; padding: 0; box-shadow: inset 0 0 0 1px var(--steel-200); }
+.topbar .bell em { position: absolute; top: 2px; right: 0; min-width: 20px; padding: 0 5px; border-radius: 99px; background: var(--fill); color: var(--on); font-style: normal; font-size: 12.5px; font-weight: 700; line-height: 20px; text-align: center; animation: pop .4s var(--spring) both; }
+.topbar .me { padding: 3px 16px 3px 4px; box-shadow: inset 0 0 0 1px var(--steel-200); }
+.topbar .me > span:last-child { display: grid; line-height: 1.25; }
+.topbar .me b { font-weight: 600; font-size: 15px; white-space: nowrap; }
+.topbar .me .initials { animation: none; }
+.steps { margin: 0; padding-left: 22px; display: grid; gap: 12px; color: var(--muted); }
+.steps b { color: var(--ink); font-weight: 600; }
+.dash .panel .btn.small { display: inline-flex; align-items: center; gap: 8px; }
+@media (max-width: 760px) {
+  .topbar { position: static; padding: 8px 16px; min-height: 60px; }
+  .topbar .grow small, .topbar .me > span:last-child { display: none; }
+  .topbar .me { padding: 3px; }
+  .dash main { padding-top: 18px; }
+}
