@@ -407,7 +407,7 @@ dialog h2 { font-size: 21px; color: var(--ink); margin: 0; }
   .stats div + div { border-left: 0; border-top: 1px solid var(--steel-200); }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { animation-delay: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
 /* the hidden attribute loses to any display rule, so say it once for everything */
@@ -524,3 +524,52 @@ label.row { cursor: pointer; }
 .stage.bare .desk { border-radius: 0; }
 .staff .textlink { align-self: flex-start; padding: 0; }
 @media (max-width: 760px) { .stage.bare .floor { height: 100dvh; } }
+
+/* Motion. Uses translate, scale and rotate (not transform), so it never fights the motion library's own transforms.
+   The reduced-motion rule above switches all of it off. */
+@keyframes rise { from { opacity: 0; translate: 0 12px; } }
+@keyframes pop { from { opacity: 0; scale: .6; } 60% { scale: 1.08; } }
+@keyframes stamp { from { opacity: 0; scale: 1.7; rotate: -18deg; } 70% { scale: .94; } }
+@keyframes fan1 { from { top: 30px; scale: 1; opacity: 0; } }
+@keyframes hop { 40% { translate: 0 -5px; scale: 1.12; } }
+@keyframes grow { from { scale: 0 1; } }
+:root { --spring: cubic-bezier(.34, 1.56, .64, 1); --out: cubic-bezier(.22, 1, .36, 1); }
+
+/* Lists arrive one row after another. */
+.view .row, .view .banner, .ledger > span, .stats div, .view .claim, .view .card, .panel, tbody tr, .pitch li { animation: rise .42s var(--out) both; }
+:is(.view .row, .view .banner, .ledger > span, .stats div, .view .claim, .view .card, tbody tr, .pitch li):nth-child(2) { animation-delay: .05s; }
+:is(.view .row, .view .banner, .ledger > span, .stats div, .view .claim, .view .card, tbody tr, .pitch li):nth-child(3) { animation-delay: .1s; }
+:is(.view .row, .view .banner, .ledger > span, .stats div, .view .claim, .view .card, tbody tr, .pitch li):nth-child(4) { animation-delay: .15s; }
+:is(.view .row, .view .banner, .ledger > span, .stats div, .view .claim, .view .card, tbody tr, .pitch li):nth-child(5) { animation-delay: .2s; }
+:is(.view .row, .view .banner, .ledger > span, .stats div, .view .claim, .view .card, tbody tr, .pitch li):nth-child(6) { animation-delay: .25s; }
+:is(.view .row, .view .banner, .ledger > span, .stats div, .view .claim, .view .card, tbody tr, .pitch li):nth-child(n+7) { animation-delay: .3s; }
+
+/* Home: the greeting rises, then the stack of papers fans out from behind the top one. */
+.hero h1, .hero small, .pagehead h1, .pitchline { animation: rise .5s var(--out) both; }
+.paper1 { animation: rise .5s var(--out) .05s both; }
+.papers > i:nth-child(1) { animation: fan1 .6s var(--spring) .3s both; }
+.papers > i:nth-child(2) { animation: fan1 .6s var(--spring) .2s both; }
+
+/* Things you press give a little. */
+.row, .paper1, .card, .ledger > span, .tabbar a, .iconbtn, .chip { transition: scale .18s var(--spring), background-color .15s; }
+a.row:active, button.row:active, .paper1:active, .card:active { scale: .975; }
+a.ledger:active > span { scale: .96; }
+.tabbar a:active, .iconbtn:active, .chip:active { scale: .9; }
+.btn { transition: scale .18s var(--spring), filter .15s; }
+.tabbar .add .icon { transition: rotate .3s var(--spring); }
+.tabbar .add:active .icon { rotate: 90deg; }
+
+/* The tab you are on hops once; badges and pills pop; the seal stamps down. */
+.tabbar a[aria-current] .icon { animation: hop .45s var(--spring); }
+.pill, .badge, .initials { animation: pop .4s var(--spring) .15s both; }
+.screen.welcome .seal, .pitch .seal { animation: stamp .55s var(--spring) .1s both; }
+.stats dd { animation: pop .5s var(--spring) .2s both; transform-origin: left; }
+
+/* A claim's progress line draws itself from left to right. */
+.track li, .track li.done, .track li.now { position: relative; border-top-color: var(--steel-200); }
+.track li::before { content: ''; position: absolute; left: 0; right: 0; top: -4px; height: 4px; transform-origin: left; animation: grow .5s var(--out) both; }
+.track .done::before { background: var(--ok); }
+.track .now::before { background: var(--fill); }
+.track li:nth-child(2)::before { animation-delay: .15s; }
+.track li:nth-child(3)::before { animation-delay: .3s; }
+.track li:nth-child(4)::before { animation-delay: .45s; }
