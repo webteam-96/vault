@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addDays, fmt, go, inDays, names, reminders, rupee, TODAY, useStore, whoText, type Item, type Who } from './store'
+import { mustAgree } from './family'
 import { Count, DarkSwitch, Doc, Field, Icon, Otp, Screen, Seal, SealAnim, Tile } from './ui'
 import { DEMO, NO_SMS, putName, answerPartner, deleteAccount, deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, requestDeleteCode, startSession, verifyCode } from './api'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
@@ -228,6 +229,7 @@ export function Home() {
             </a>}
       </div>
       {s.alert && <a className="banner bad" href="#/alert"><Icon n="alert" /><span><b>Your death has been reported.</b> See who reported it and cancel it.</span></a>}
+      {s.family.filter(mustAgree).map(f => <a className="banner bad" key={f.memberId} href="#/f/home"><Icon n="alert" /><span><b>{f.ownerName}'s death has been reported.</b> You are a trusted person. Open this to confirm it.</span></a>)}
       {s.family.length > 0 && <a className="banner" href="#/f/home"><Icon n="family" /><span><b>Shared with you.</b> See what {s.family.map(f => f.ownerName).join(' and ')} shared with you.</span></a>}
       {s.partners.some(p => p.status === 'invited') && <a className="banner" href="#/partners"><Icon n="eye" /><span><b>{s.partners.find(p => p.status === 'invited')!.firm} asked to see your status.</b> Allow or decline.</span></a>}
       <div className="headrow"><h2>Money</h2><a href="#/loans">Loan tracker</a></div>

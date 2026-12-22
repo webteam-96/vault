@@ -449,6 +449,8 @@ h1 { font-size: 27px; }
 /* Wine: buttons and the add button */
 .btn { background: var(--btn); border-radius: 16px; }
 .btn.ghost, .btn.onblue { background: none; }
+.btn.hold { background: var(--paper); }
+.btn.hold::before { background: color-mix(in srgb, var(--ok) 35%, var(--paper)); }
 .btn.danger { background: var(--bad); color: var(--onbad); }
 .welcome .btn.light { background: #fff; color: #6d1230; }
 .welcome .seal { padding: 10px; background: #fff; border-radius: 50%; }

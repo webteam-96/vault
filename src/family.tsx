@@ -157,6 +157,9 @@ const useFamily = (id: string) => {
 const NoFamily = ({ title }: { title: string }) => <Screen title={title} back="/f/home"><p className="empty">No one has added your mobile number to their family yet.</p></Screen>
 const isOpen = (f: FamilyView) => !!f.claim && ['raised', 'review', 'waiting'].includes(f.claim.stage)
 
+/** This person is trusted by the owner and has not yet confirmed the reported death. */
+export const mustAgree = (f: FamilyView) => f.trusted && !!f.claim && !f.claim.agreed && ['raised', 'review'].includes(f.claim.stage)
+
 function Agree({ f }: { f: FamilyView }) {
   const { refresh } = useStore()
   const [err, setErr] = useState('')
@@ -187,7 +190,7 @@ export function FHome() {
           <section key={f.memberId} className="stack">
             <h2>{f.ownerName}</h2>
             {c?.paused && <Paused />}
-            {c && isOpen(f) && f.trusted && !c.agreed && c.stage !== 'waiting' && <Agree f={f} />}
+            {mustAgree(f) && <Agree f={f} />}
             {c && isOpen(f) && <a className="banner" href={(c.stage === 'waiting' ? '#/f/waiting/' : '#/f/claim/') + f.memberId}><Icon n="clock" /><span><b>{c.mine ? 'Your claim is in progress.' : 'A claim is in progress.'}</b> See where it is.</span></a>}
             {c?.stage === 'cancelled' && <a className="banner" href={'#/f/claim/' + f.memberId}><Icon n="check" /><span><b>The claim was cancelled.</b> {f.ownerName} told Vault they are alive.</span></a>}
             {c?.stage === 'released' && <a className="banner" href={'#/f/released/' + f.memberId}><Icon n="eye" /><span><b>Items have been released to you.</b> Open them.</span></a>}

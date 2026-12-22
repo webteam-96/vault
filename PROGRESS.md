@@ -40,6 +40,9 @@
   death claim is open), upload "one more document" for a claim and the reviewer opens it.
   92/92 API tests, 15/15 web tests. Verified in Chrome at 390x700, 768 and 1440x900; sweep clean.
 
+- [x] A trusted person who has not yet confirmed a reported death sees a red alert on Home that opens the
+  confirm button; the press-and-hold button's text is readable again (it was dark on dark red). Chrome 390 and 1440.
+
 ## Not done
 - Phase 4 still open: Aadhaar eSign (needs a provider), sending the link by SMS (needs a provider; the owner
   copies the link for now, and it is shown only once), editing a loan (delete and record again instead).
