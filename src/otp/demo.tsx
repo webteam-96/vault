@@ -5,6 +5,8 @@ import '../styles.css'
 import './demo.css'
 import { OtpVerification, type VerifyResult } from './OtpVerification'
 
+document.documentElement.dataset.theme = localStorage.getItem('theme') ?? 'light'
+
 // A stand-in for the server. Like the real one, it counts the attempts itself and refuses a used-up code.
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 let left = 3
@@ -24,7 +26,7 @@ function Demo() {
   return (
     <main className="otpdemo">
       <OtpVerification key={run} onVerify={api.verify} onResend={api.resend} onContinue={() => { left = 3; setRun(r => r + 1) }} />
-      <p>482916 is accepted. Any other code is refused. Continue starts again.</p>
+      <p>482916 is accepted. Any other code is refused. The demo then starts again by itself.</p>
     </main>
   )
 }

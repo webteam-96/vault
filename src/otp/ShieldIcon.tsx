@@ -2,9 +2,9 @@ import { useId } from 'react'
 import { motion } from 'motion/react'
 import { fade, SPRING } from './motion'
 
-export type Tone = 'blue' | 'green' | 'red'
+export type Tone = 'wine' | 'green' | 'red'
 const SHAPE = 'M44 4C55 12 67 16 79 17c2 0 3 1 3 3v27c0 24-16 41-36 48q-2 1-4 0C22 88 6 71 6 47V20c0-2 1-3 3-3 12-1 24-5 35-13Z'
-const FACE: [Tone, string, string, string][] = [['blue', '#7FB0FF', '#3B7BF6', '#2456D6'], ['green', '#7BEB9C', '#34D065', '#1FA84A'], ['red', '#FF949D', '#F0525F', '#C9202F']]
+const FACE: [Tone, string, string, string][] = [['wine', '#D9718A', '#A32A4B', '#6D1230'], ['green', '#7BEB9C', '#34D065', '#1FA84A'], ['red', '#FF9A86', '#EA4B38', '#B3261E']]
 
 /** Three faces are stacked and crossfaded, because a gradient itself cannot be animated smoothly. */
 export function ShieldIcon({ tone, pop, calm }: { tone: Tone; pop: boolean; calm: boolean }) {
@@ -32,10 +32,10 @@ export function ShieldIcon({ tone, pop, calm }: { tone: Tone; pop: boolean; calm
             <path d="M6 62c8 20 22 30 38 35 16-5 30-15 38-35v40H6Z" fill="#000" opacity=".07" />
           </g>
           <path d={SHAPE} transform="translate(2.6 2.9) scale(.94)" stroke={`url(#${id}rim)`} strokeWidth="1.8" />
-          <motion.g initial={false} animate={{ scale: tone === 'blue' || calm ? 1 : 0.3, opacity: tone === 'blue' ? 1 : 0 }} transition={calm ? fade : SPRING}>
+          <motion.g initial={false} animate={{ scale: tone === 'wine' || calm ? 1 : 0.3, opacity: tone === 'wine' ? 1 : 0 }} transition={calm ? fade : SPRING}>
             <path d="M35 47v-7a9 9 0 0 1 18 0v7" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
             <rect x="29" y="45" width="30" height="23" rx="6" fill="#fff" />
-            <path d="M44 54v5" stroke="#3B7BF6" strokeWidth="4" strokeLinecap="round" />
+            <path d="M44 54v5" stroke="#8F1C3C" strokeWidth="4" strokeLinecap="round" />
           </motion.g>
           <g stroke="#fff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round">
             <motion.path d="M29 51l11 11 20-22" {...draw(tone === 'green', 0.04)} />

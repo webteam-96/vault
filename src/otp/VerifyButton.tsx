@@ -7,14 +7,14 @@ export type ButtonLook = 'ready' | 'off' | 'busy' | 'accepted' | 'rejected' | 'c
 /** One button element from start to finish: only its width, its colour layers and what is inside it change. */
 export function VerifyButton({ look, label, continueLabel, calm, ref }: { look: ButtonLook; label: string; continueLabel: string; calm: boolean; ref?: Ref<HTMLButtonElement> }) {
   const round = look === 'busy' || look === 'accepted' || look === 'rejected'
-  const layer = look === 'off' ? 'pale' : look === 'accepted' || look === 'continue' ? 'green' : look === 'rejected' ? 'red' : 'blue'
+  const layer = look === 'off' ? 'pale' : look === 'accepted' || look === 'continue' ? 'green' : look === 'rejected' ? 'red' : 'wine'
   const text = look === 'continue' ? continueLabel : label
   return (
     <div className="otpv-btnrow">
       {/* aria-disabled, not disabled, while it works: a disabled button would drop keyboard focus */}
       <motion.button ref={ref} className="otpv-btn" data-look={look} disabled={look === 'off'} aria-disabled={round} aria-label={round ? 'Checking your code' : text}
         initial={false} animate={{ width: round ? '56px' : '100%' }} transition={calm ? { duration: 0 } : SPRING} whileTap={round || look === 'off' || calm ? undefined : { scale: 0.98 }}>
-        {['pale', 'blue', 'green', 'red'].map(l => <motion.i key={l} className={'otpv-layer ' + l} initial={false} animate={{ opacity: l === layer ? 1 : 0 }} transition={{ duration: calm ? 0.15 : 0.22 }} />)}
+        {['pale', 'wine', 'green', 'red'].map(l => <motion.i key={l} className={'otpv-layer ' + l} initial={false} animate={{ opacity: l === layer ? 1 : 0 }} transition={{ duration: calm ? 0.15 : 0.22 }} />)}
         <AnimatePresence initial={false}>
           {!round && <motion.span key={text} className="otpv-label" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.2, delay: calm ? 0 : 0.26 } }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>{text}</motion.span>}
           {round && (

@@ -70,9 +70,10 @@ export function reducer(s: State, a: Action): State {
   }
 }
 
-// Milliseconds after the server's answer at which each step begins. The last error entry is the return to idle.
-const TIMES = { success: [300, 600, 1300, 1900], error: [400, 1300, 1700] }
-const CALM = { success: [0, 0, 300, 450], error: [150, 1300, 1450] }
+// Milliseconds after the server's answer at which each step begins. The last error entry is the return to idle;
+// the last success entry opens the next page.
+const TIMES = { success: [300, 600, 1300, 1900, 2900], error: [400, 1300, 1700] }
+const CALM = { success: [0, 0, 300, 450, 2000], error: [150, 1300, 1450] }
 
 /** Old and new text share one grid cell, so a change never moves what is below it. */
 function Swap({ id, className, calm, delay = 0, children }: { id: string; className: string; calm: boolean; delay?: number; children: ReactNode }) {
@@ -120,9 +121,12 @@ export function OtpVerification({ length = 6, resendSeconds = 30, onVerify, onRe
   const merged = phase === 'success' && step >= 3
   useEffect(() => { if (merged) button.current?.focus({ preventScroll: true }) }, [merged])
 
+  const leave = () => { if (!done.current) { done.current = true; onContinue() } } // once, by the timer or by the button
+  useEffect(() => { if (phase === 'success' && step === 5) leave() }, [phase, step]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (merged) { if (!done.current) { done.current = true; onContinue() } return }
+    if (merged) return leave()
     if (phase !== 'idle' || s.digits.includes('') || asking.current) return
     asking.current = true // state has not updated yet when Enter and a click arrive together
     const mine = ++run.current
@@ -159,7 +163,7 @@ export function OtpVerification({ length = 6, resendSeconds = 30, onVerify, onRe
       <form className="otpv-card" onSubmit={submit} noValidate>
         <div className="otpv-top">
           {celebrate && !calm && phase === 'success' && step >= 2 && <SuccessBurst />}
-          <ShieldIcon tone={bad ? 'red' : phase === 'success' && step >= 1 ? 'green' : 'blue'} pop={phase === 'success' && step >= 2} calm={calm} />
+          <ShieldIcon tone={bad ? 'red' : phase === 'success' && step >= 1 ? 'green' : 'wine'} pop={phase === 'success' && step >= 2} calm={calm} />
         </div>
         <Swap id={title} className="otpv-title" calm={calm}><h2>{title}</h2></Swap>
         <Swap id={subtitle} className="otpv-sub" calm={calm} delay={calm ? 0 : 0.04}><p>{subtitle}</p></Swap>

@@ -1,2 +1,2 @@
-.otpdemo { min-height: 100%; display: grid; align-content: center; gap: 28px; padding: 24px 16px; background: linear-gradient(#dce9fc, #b9d2f5); }
-.otpdemo > p { text-align: center; font-size: 14px; color: #3d5475; text-wrap: balance; }
+.otpdemo { min-height: 100%; display: grid; align-content: center; gap: 28px; padding: 24px 16px; background: linear-gradient(var(--steel-100), var(--steel-200)); }
+.otpdemo > p { text-align: center; font-size: 14px; color: var(--muted); text-wrap: balance; }

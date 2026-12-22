@@ -54,7 +54,7 @@ function StaffSignIn({ title, kind, onDone }: { title: string; kind: keyof typeo
         <p role="alert" className="err">{err}</p>
       </form>}
       {sent && <Otp to={'+91 ' + phone} onResend={ask} hint={devCode && <>{api.NO_SMS} Your code is <b>{devCode}</b>.</>}
-        copy={{ successText: 'You can open your dashboard now.', footnote: 'Confirmed with a one-time code' }}
+        copy={{ successText: 'Opening your dashboard…', footnote: 'Confirmed with a one-time code' }}
         verify={async code => { await api.verifyCode(phone, code); setMe(await api.getMe()) }} onDone={() => me && onDone(me)} />}
       <a className="textlink quiet" href={kind === 'review' ? '#/partner' : '#/review'}>{kind === 'review' ? 'From a partner firm? Sign in here' : 'A Vault reviewer? Sign in here'}</a>
     </div>
