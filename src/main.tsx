@@ -5,6 +5,6 @@ import './styles.css'
 import { App } from './app'
 import { StoreProvider } from './store'
 
-document.documentElement.dataset.theme = localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+document.documentElement.dataset.theme = localStorage.getItem('theme') ?? 'light'
 
 createRoot(document.getElementById('root')!).render(<StoreProvider><App app={document.documentElement.dataset.app === 'web' ? 'web' : 'mobile'} /></StoreProvider>)
