@@ -276,9 +276,8 @@ input.unread { border-style: dashed; border-color: var(--wait); animation: quiet
 .prefixed:focus-within { outline: 3px solid var(--brass); outline-offset: 2px; }
 .prefixed input { flex: 1; min-width: 0; border: 0 !important; padding-left: 0 !important; background: none !important; outline: 0; }
 .inline { min-height: 44px; padding: 0 4px; background: none; border: 0; font-weight: 600; color: var(--steel-700); }
-.otp { display: grid; gap: 10px; }
-.otp label { font-weight: 600; font-size: 15.5px; }
-.otp input { font-size: 28px; letter-spacing: .4em; text-align: center; font-variant-numeric: tabular-nums; padding-left: calc(14px + .4em) !important; }
+.otp { display: grid; gap: 18px; }
+.otp .hint { text-align: center; }
 .shake { animation: shake .35s; }
 .err { min-height: 1.45em; color: var(--bad); font-weight: 600; font-size: 15.5px; }
 .key { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

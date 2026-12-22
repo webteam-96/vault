@@ -29,9 +29,11 @@ function StaffSignIn({ title, kind, onDone }: { title: string; kind: keyof typeo
   const [devCode, setDevCode] = useState<string>()
   const [sent, setSent] = useState(false)
   const [err, setErr] = useState('')
+  const [me, setMe] = useState<Me>()
+  const ask = async () => setDevCode((await api.requestCode(phone)).devCode)
   const send = async () => {
     setErr('')
-    try { setDevCode((await api.requestCode(phone)).devCode); setSent(true) } catch (e) { setErr((e as Error).message) }
+    try { await ask(); setSent(true) } catch (e) { setErr((e as Error).message) }
   }
   return (
     <div className="signin">
@@ -42,17 +44,18 @@ function StaffSignIn({ title, kind, onDone }: { title: string; kind: keyof typeo
     </aside>
     <div className="staff">
       <h1>{title}</h1>
-      <form className="stack" onSubmit={e => { e.preventDefault(); send() }}>
+      {!sent && <form className="stack" onSubmit={e => { e.preventDefault(); send() }}>
         <Field label="Your registered mobile number">
           <span className="prefixed"><b>+91</b>
-            <input type="tel" inputMode="numeric" required pattern="[6-9][0-9]{9}" maxLength={10} title="A 10-digit Indian mobile number" value={phone} disabled={sent} onChange={e => setPhone(e.target.value.replace(/\D/g, ''))} />
+            <input type="tel" inputMode="numeric" required pattern="[6-9][0-9]{9}" maxLength={10} title="A 10-digit Indian mobile number" value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, ''))} />
           </span>
         </Field>
-        {!sent && <button className="btn">Send code</button>}
-      </form>
-      <p role="alert" className="err">{err}</p>
-      {sent && <Otp to={'+91 ' + phone} label="Sign in" onResend={send} hint={devCode && <>{api.NO_SMS} Your code is <b>{devCode}</b>.</>}
-        verify={async code => { await api.verifyCode(phone, code); onDone(await api.getMe()) }} />}
+        <button className="btn">Send code</button>
+        <p role="alert" className="err">{err}</p>
+      </form>}
+      {sent && <Otp to={'+91 ' + phone} onResend={ask} hint={devCode && <>{api.NO_SMS} Your code is <b>{devCode}</b>.</>}
+        copy={{ successText: 'You can open your dashboard now.', footnote: 'Confirmed with a one-time code' }}
+        verify={async code => { await api.verifyCode(phone, code); setMe(await api.getMe()) }} onDone={() => me && onDone(me)} />}
       <a className="textlink quiet" href={kind === 'review' ? '#/partner' : '#/review'}>{kind === 'review' ? 'From a partner firm? Sign in here' : 'A Vault reviewer? Sign in here'}</a>
     </div>
     </div>

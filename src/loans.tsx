@@ -166,9 +166,10 @@ export function BConfirm({ link: param }: { link: string }) {
   const [devCode, setDevCode] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const ask = async () => setDevCode((await api.linkCode(x.link)).devCode)
   const send = async () => {
     setBusy(true); setErr('')
-    try { setDevCode((await api.linkCode(x.link)).devCode); setSent(true) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try { await ask(); setSent(true) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <Linked title="Confirm the loan" x={x}>{l => l.status !== 'waiting' ? <><p className="empty">This loan has already been answered. You do not need to do anything.</p><Status v={l.status} /></> : <>
@@ -180,8 +181,9 @@ export function BConfirm({ link: param }: { link: string }) {
         {l.note && <div><dt>Note</dt><dd>{l.note}</dd></div>}
       </dl>
       {sent
-        ? <Otp to={'+91 ' + l.phone} label="Confirm" onResend={send} hint={devCode && <>{api.NO_SMS} Your code is <b>{devCode}</b>.</>}
-            verify={async code => { await api.linkConfirm(x.link, code); go('/b/confirmed/' + x.link) }} />
+        ? <Otp to={'+91 ' + l.phone} onResend={ask} hint={devCode && <>{api.NO_SMS} Your code is <b>{devCode}</b>.</>}
+            copy={{ verify: 'Confirm the loan', successTitle: 'Loan confirmed', successText: `${l.ownerName} can now see that you confirmed it.`, footnote: 'Confirmed with a one-time code' }}
+            verify={async code => { await api.linkConfirm(x.link, code) }} onDone={() => go('/b/confirmed/' + x.link)} />
         : <><p role="alert" className="err">{err}</p><button className="btn" disabled={busy} onClick={send}>{busy ? 'Sending…' : `Send a code to +91 ${l.phone}`}</button></>}
       <a className="textlink" href={'#/b/dispute/' + x.link}>Something's wrong</a>
     </>}</Linked>

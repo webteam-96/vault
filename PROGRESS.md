@@ -57,5 +57,6 @@
 - Animations seen as still frames only; not checked on a real phone. Camera capture not tested on a phone.
 
 ## Run
+- Code card demo: `/otp.html` (482916 is accepted). Online: Vercel builds the no-server version from `master`.
 - API: `cd api/Vault.Api && dotnet run` (http://localhost:5052). Tests: `cd api && dotnet test`.
 - Web: `npm install`, `npm run dev` (proxies /api to the API). Tests: `npm test`. Build: `npm run build`.

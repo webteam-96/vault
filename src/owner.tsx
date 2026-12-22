@@ -54,27 +54,29 @@ export function SignUp() {
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [known, setKnown] = useState(false) // this number already has a vault, so it unlocks instead of setting one up
+  const ask = async () => setDevCode((await requestCode(phone)).devCode)
   const send = async () => {
     setBusy(true); setErr('')
-    try { setDevCode((await requestCode(phone)).devCode); setSent(true) }
+    try { await ask(); setSent(true) }
     catch (e) { setErr((e as Error).message) }
     finally { setBusy(false) }
   }
   return (
     <Screen title="Sign up" back="/welcome">
-      <form className="stack" onSubmit={e => { e.preventDefault(); send() }}>
+      {!sent && <form className="stack" onSubmit={e => { e.preventDefault(); send() }}>
         <Field label="Your mobile number">
           <span className="prefixed"><b>+91</b>
             <input type="tel" inputMode="numeric" autoComplete="tel-national" required pattern="[6-9][0-9]{9}" maxLength={10} placeholder="98220 11223"
-              title="A 10-digit Indian mobile number" value={phone} disabled={sent} onChange={e => setPhone(e.target.value.replace(/\D/g, ''))} />
+              title="A 10-digit Indian mobile number" value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, ''))} />
           </span>
         </Field>
-        {!sent && <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send code'}</button>}
-      </form>
-      <p role="alert" className="err">{err}</p>
+        <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send code'}</button>
+        <p role="alert" className="err">{err}</p>
+      </form>}
       {sent && (
-        <Otp to={'+91 ' + phone} label="Continue" onResend={send}
-          verify={async code => { const r = await verifyCode(phone, code); go(r.hasKeys ? '/unlock' : '/secure') }}
+        <Otp to={'+91 ' + phone} onResend={ask}
+          verify={async code => setKnown((await verifyCode(phone, code)).hasKeys)} onDone={() => go(known ? '/unlock' : '/secure')}
           hint={devCode && <>{NO_SMS} Your code is <b>{devCode}</b>.</>} />
       )}
     </Screen>
@@ -313,9 +315,10 @@ export function DeleteAccount() {
   const [devCode, setDevCode] = useState<string>()
   const [sent, setSent] = useState(false)
   const [err, setErr] = useState('')
+  const ask = async () => setDevCode((await requestDeleteCode()).devCode)
   const send = async () => {
     setErr('')
-    try { setDevCode((await requestDeleteCode()).devCode); setSent(true) } catch (e) { setErr((e as Error).message) }
+    try { await ask(); setSent(true) } catch (e) { setErr((e as Error).message) }
   }
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`
   return (
@@ -323,8 +326,9 @@ export function DeleteAccount() {
       <p className="lead"><b>This deletes your vault forever.</b></p>
       <p>{n(s.items.length, 'item', 'items')}, {n(s.members.length, 'family member', 'family members')} and {n(s.loans.length, 'loan', 'loans')} are removed. Your family will never receive what you left for them. No one at Vault can bring it back.</p>
       {!sent ? <button className="btn danger" onClick={send}>Send me a code to delete</button>
-        : <Otp to="your mobile number" label="Delete my account forever" onResend={send} hint={devCode && <>{NO_SMS} Your code is <b>{devCode}</b>.</>}
-            verify={async code => { await deleteAccount(code); await leave(); go('/welcome') }} />}
+        : <Otp to="your mobile number" onResend={ask} celebrate={false} hint={devCode && <>{NO_SMS} Your code is <b>{devCode}</b>.</>}
+            copy={{ verify: 'Delete my account forever', successTitle: 'Account deleted', successText: 'Your vault and everything in it has been removed.', footnote: 'Confirmed with a one-time code', next: 'Close' }}
+            verify={deleteAccount} onDone={async () => { await leave(); go('/welcome') }} />}
       <p role="alert" className="err">{err}</p>
     </Screen>
   )

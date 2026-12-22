@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { animate, motion } from 'motion/react'
+import { OtpVerification, type OtpVerificationProps, type VerifyResult } from './otp/OtpVerification'
 import { rupee } from './store'
 
 // One hand-drawn icon set: 24 grid, 1.75 stroke, round joins.
@@ -112,38 +113,25 @@ export function Screen({ title, back, children, foot, tabs, tone }: {
 
 export const buzz = (p: number | number[]) => { try { navigator.vibrate?.(p) } catch { /* no haptics on this device */ } }
 
-// One input, so paste and SMS autofill work natively.
-// `verify` rejects with an Error; a `triesLeft` number on it drives the tries message.
-export function Otp({ to, verify, onResend, label = 'Confirm', hint }: {
-  to: string; verify: (code: string) => Promise<void>; onResend: () => void | Promise<void>; label?: string; hint?: ReactNode
-}) {
-  const [code, setCode] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [fail, setFail] = useState<{ msg: string; left?: number; n: number }>({ msg: '', n: 0 })
-  const dead = fail.left === 0
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setBusy(true)
-    try { await verify(code) } catch (err) {
-      setFail(f => ({ msg: (err as Error).message, left: (err as { triesLeft?: number }).triesLeft, n: f.n + 1 }))
-      setCode('')
+// The code card (src/otp) speaks in results; the server speaks in errors. A `triesLeft` number means a wrong or used-up code,
+// anything else means the request itself failed.
+export function Otp({ to, verify, onResend, onDone, hint, copy, celebrate }: {
+  to: string; verify: (code: string) => Promise<void>; onResend: () => Promise<void>; onDone: () => void; hint?: ReactNode
+} & Pick<OtpVerificationProps, 'copy' | 'celebrate'>) {
+  const check = async (code: string): Promise<VerifyResult> => {
+    try { await verify(code); return { ok: true } } catch (e) {
+      const left = (e as { triesLeft?: number }).triesLeft
+      if (left === undefined) throw e
       buzz([30, 40, 30])
-    } finally { setBusy(false) }
+      const message = (e as Error).message
+      return { ok: false, attemptsLeft: left, message: message.includes('expired') ? message : undefined }
+    }
   }
-  const left = fail.left
   return (
-    <form className="otp" onSubmit={submit}>
-      <label htmlFor="otp">Enter the 6-digit code sent to {to}</label>
-      <input key={fail.n} id="otp" className={fail.n ? 'shake' : ''} autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6}
-        value={code} disabled={dead || busy} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} aria-describedby="otp-msg" />
-      <p id="otp-msg" role="alert" className="err">
-        {fail.msg}{left ? ` ${left} ${left === 1 ? 'try' : 'tries'} left.` : dead && !fail.msg.includes('new') ? ' No tries left. Ask for a new code.' : ''}
-      </p>
-      {dead
-        ? <button type="button" className="btn ghost" onClick={async () => { await onResend(); setFail({ msg: '', n: 0 }) }}>Send a new code</button>
-        : <button className="btn" disabled={code.length < 6 || busy}>{busy ? 'Checking…' : label}</button>}
+    <div className="otp">
+      <OtpVerification onVerify={check} onResend={onResend} onContinue={onDone} celebrate={celebrate} copy={{ subtitle: `Enter the 6-digit code sent to ${to}.`, ...copy }} />
       {hint && <p className="hint">{hint}</p>}
-    </form>
+    </div>
   )
 }
 

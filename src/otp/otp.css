@@ -1,0 +1,88 @@
+/* OTP card. Its colours are its own (blue, green, red carry the state), so it looks the same in light and dark mode.
+   Sizes follow the card's own width, because the mobile app sits in a 390px frame on a wide screen. */
+.otpv { container-type: inline-size; width: 100%; max-width: 420px; margin-inline: auto; color-scheme: light; font-family: var(--font); }
+.otpv-card { position: relative; display: grid; justify-items: stretch; padding: 32px; border-radius: 36px; text-align: center; color: #10141c;
+  background: linear-gradient(#fff, #f6f7f9); box-shadow: inset 0 0 0 1px #fff, 0 40px 70px -24px #4a6a9e66, 0 12px 28px -14px #4a6a9e40; }
+.otpv-top { position: relative; display: grid; place-items: center; height: 118px; }
+.otpv-shield { position: relative; width: 88px; height: 112px; }
+.otpv-shield svg { display: block; width: 88px; height: 100px; overflow: visible; }
+.otpv-shield svg g { transform-box: fill-box; transform-origin: center; }
+.otpv-glow { position: absolute; left: 10px; right: 10px; bottom: 0; height: 14px; border-radius: 50%; filter: blur(9px); }
+.otpv-float { animation: otpv-float 3s ease-in-out infinite; }
+@keyframes otpv-float { 50% { translate: 0 -4px; } }
+
+.otpv-swap { display: grid; justify-items: center; }
+.otpv-swap > * { grid-area: 1 / 1; }
+.otpv-title { margin-top: 14px; min-height: 32px; }
+.otpv-title h2 { margin: 0; font: 700 26px/32px var(--font); letter-spacing: -.025em; color: #10141c; }
+.otpv-sub { margin-top: 6px; min-height: 44px; }
+.otpv-sub p { font-size: 15px; line-height: 22px; color: #667085; text-wrap: balance; }
+
+.otpv-code { position: relative; height: 60px; margin-top: 14px; }
+.otpv-row { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 48px)); justify-content: center; gap: 10px; height: 100%; }
+.otpv-slot { position: relative; border-radius: 16px; background: #f5f6f8; box-shadow: inset 0 0 0 1px #e5e7eb; transition: background .22s, box-shadow .22s; }
+.otpv-help .bad svg { margin-right: 5px; vertical-align: -3px; }
+.otpv-slot[data-active] { z-index: 1; background: #fff; }
+.otpv-slot[data-look='accepted'], .otpv-slot[data-look='merged'] { background: #e9faef; box-shadow: inset 0 0 0 1.5px #34d065, 0 8px 18px -6px #34d06580; }
+.otpv-slot[data-look='accepted'], .otpv-slot[data-look='clearing'] { transition-delay: calc(var(--i) * 60ms); }
+.otpv-slot[data-look='rejected'] { background: #fff1f2; box-shadow: inset 0 0 0 1.5px #f0525f; transition-delay: calc(var(--i) * 30ms); }
+.otpv-slot[data-look='locked'] { opacity: .55 !important; }
+.otpv-ring { position: absolute; inset: 0; border-radius: 16px; box-shadow: inset 0 0 0 2px #3b7bf6, 0 0 0 4px #3b7bf629, 0 6px 16px -4px #3b7bf659; pointer-events: none; }
+/* The real input stays on top and holds the value; what is seen is the animated digit below it. */
+.otpv-slot input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 16px; background: none; box-shadow: none; outline: none;
+  color: transparent; -webkit-text-fill-color: transparent; caret-color: transparent; text-align: center; font-size: 24px; opacity: 1; }
+.otpv-slot input::selection { background: transparent; }
+.otpv-slot input:-webkit-autofill { transition: background-color 9999s; }
+.otpv-digit { position: absolute; inset: 0; display: grid; place-items: center; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
+.otpv-caret { position: absolute; left: calc(50% - 1px); top: calc(50% - 13px); width: 2px; height: 26px; border-radius: 2px; background: #3b7bf6; animation: otpv-blink 1.1s steps(1) infinite; pointer-events: none; }
+@keyframes otpv-blink { 50% { opacity: 0; } }
+.otpv-flash { position: absolute; inset: -8px; border-radius: 24px; box-shadow: inset 0 0 0 2px #f0525f, 0 0 0 4px #f0525f1f; pointer-events: none; }
+.otpv-pill { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 30px; background: #e6f9ec; box-shadow: inset 0 0 0 1px #b8efc9; color: #14733a; white-space: nowrap; }
+.otpv-pill i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(#34d065, #1fa84a); color: #fff; }
+.otpv-pill b { font-size: 16px; }
+.otpv-pill span { font: 500 14px/1 ui-monospace, Consolas, monospace; letter-spacing: .12em; opacity: .55; }
+
+.otpv-help { margin-top: 16px; min-height: 22px; font-size: 14px; line-height: 22px; color: #667085; }
+.otpv-help span, .otpv-foot span { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 5px; }
+.otpv-help svg { flex: none; }
+.otpv-help .bad { display: block; text-wrap: balance; color: #c9202f; font-weight: 500; }
+.otpv-help .safe { color: #14733a; }
+.otpv-clock { font-variant-numeric: tabular-nums; color: #344054; }
+.otpv-link { line-height: inherit; padding: 6px 2px; margin: -6px 0; border: 0; background: none; color: #2456d6; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.otpv-foot { display: grid; justify-items: center; height: 22px; margin: 10px 0 -14px; font-size: 14px; line-height: 22px; color: #667085; }
+
+.otpv-btnrow { display: grid; justify-items: center; height: 56px; margin-top: 16px; }
+.otpv-btn { position: relative; height: 56px; min-width: 56px; max-width: 100%; padding: 0; border: 0; border-radius: 28px; background: none; color: #fff; font-size: 16px; font-weight: 600; isolation: isolate; }
+.otpv-btn:disabled { cursor: default; color: #6d8fcd; opacity: 1; }
+.otpv-btn[aria-disabled='true'] { cursor: default; }
+.otpv-btn:focus-visible, .otpv-link:focus-visible { outline: 3px solid #3b7bf6; outline-offset: 3px; border-radius: 28px; }
+.otpv-layer { position: absolute; inset: 0; z-index: -1; border-radius: inherit; }
+.otpv-layer.pale { background: linear-gradient(#e4edfd, #d5e3fb); }
+.otpv-layer.blue { background: linear-gradient(#ffffff40, #fff0 48%), linear-gradient(#3b7bf6, #2456d6); box-shadow: inset 0 1px 0 #ffffff66, 0 14px 24px -10px #2456d699; }
+.otpv-layer.green { background: linear-gradient(#ffffff33, #fff0 48%), linear-gradient(#27ad52, #15803a); box-shadow: inset 0 1px 0 #ffffff66, 0 14px 24px -10px #1fa84a99; }
+.otpv-btn[data-look='accepted'] .otpv-layer.green { background: linear-gradient(#ffffff40, #fff0 48%), linear-gradient(#34d065, #1fa84a); }
+.otpv-layer.red { background: linear-gradient(#ffffff40, #fff0 48%), linear-gradient(#f0525f, #c9202f); box-shadow: inset 0 1px 0 #ffffff66, 0 14px 24px -10px #c9202f99; }
+.otpv-label { position: absolute; inset: 0; display: grid; place-items: center; white-space: nowrap; }
+.otpv-label svg { grid-area: 1 / 1; width: 28px; height: 28px; }
+.otpv-spin { animation: otpv-turn .8s linear infinite; }
+.otpv-spin.held { animation-play-state: paused; }
+@keyframes otpv-turn { to { rotate: 360deg; } }
+
+.otpv-burst { position: absolute; left: 50%; top: 54px; width: 0; height: 0; pointer-events: none; }
+.otpv-burst > * { position: absolute; }
+.otpv-ripple { width: 96px; height: 96px; margin: -48px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #34d065; }
+.otpv-sr { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@container (max-width: 400px) {
+  .otpv-card { padding: 24px 22px; border-radius: 30px; }
+  .otpv-row { gap: 7px; }
+}
+@container (max-width: 330px) {
+  .otpv-card { padding: 22px 16px; border-radius: 28px; }
+  .otpv-row { gap: 5px; }
+  .otpv-slot, .otpv-slot input, .otpv-ring { border-radius: 13px; }
+  .otpv-help { min-height: 40px; line-height: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .otpv-float { animation: none; }
+}
