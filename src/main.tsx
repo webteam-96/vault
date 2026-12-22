@@ -7,4 +7,8 @@ import { StoreProvider } from './store'
 
 document.documentElement.dataset.theme = localStorage.getItem('theme') ?? 'light'
 
-createRoot(document.getElementById('root')!).render(<StoreProvider><App app={document.documentElement.dataset.app === 'web' ? 'web' : 'mobile'} /></StoreProvider>)
+// ?reset on the address puts the sample data back, so a demo can be shown again from the start.
+if (import.meta.env.VITE_DEMO === '1' && new URLSearchParams(location.search).has('reset'))
+  void import('./fake').then(f => f.reset()).then(() => location.replace(location.pathname))
+else
+  createRoot(document.getElementById('root')!).render(<StoreProvider><App app={document.documentElement.dataset.app === 'web' ? 'web' : 'mobile'} /></StoreProvider>)

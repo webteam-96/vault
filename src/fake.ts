@@ -3,6 +3,7 @@
 // It follows the rules of the real API in api/Vault.Api: same paths, same answers, same refusals. It is loaded only
 // when the app is built with VITE_DEMO=1 (npm run build:demo); the normal build never includes this file.
 // ponytail: no 5-codes-an-hour limit and no audit trail here, because a demo has neither an attacker nor an auditor.
+import { restoreSession, signOut } from './api'
 
 const REVIEWERS = ['9000000001', '9000000002']
 const PARTNERS: Record<string, string> = { '9000000011': 'Mehta and Rao, Chartered Accountants' }
@@ -110,6 +111,7 @@ function seed(): Db {
 }
 
 let db: Db | undefined
+addEventListener('storage', e => { if (e.key === KEY) db = undefined }) // another tab changed the data: read it again
 const load = (): Db => db ??= JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? seed()
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* storage is full: the change lasts until this page closes */ } }
 
@@ -460,5 +462,10 @@ export async function handle(method: string, path: string, body: unknown, token:
   }
 }
 
-/** Throws the demo's data away; the next request starts again from the sample data. */
-export function reset() { localStorage.removeItem(KEY); db = undefined }
+/** Puts the sample data back as it was on the first visit and signs everyone out. Light or dark mode is kept. */
+export async function reset() {
+  if (await restoreSession()) await signOut()
+  for (const k of ['vault-sample-opened', 'vault-web-read', 'vault-your-name']) localStorage.removeItem(k)
+  db = seed()
+  save()
+}

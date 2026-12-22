@@ -104,7 +104,7 @@ export function App({ app }: { app: keyof typeof APPS }) {
             <button className="close" onClick={() => setOpen(false)} aria-label="Close screen list"><Icon n="x" /></button>
           </div>
           <p className="navnote">{DEMO ? 'This is a demo. The data is made up and is kept only in this browser.' : 'Everything here is real and saved on the server.'}</p>
-          {import.meta.env.VITE_DEMO === '1' && <button className="navnote resetdemo" onClick={async () => { (await import('./fake')).reset(); indexedDB.deleteDatabase('vault'); location.hash = A.home; location.reload() }}>Reset the demo data</button>}
+          {import.meta.env.VITE_DEMO === '1' && <a className="navnote resetdemo" href="?reset">Reset the demo data</a>}
           {A.roles.map(role => (
             <section key={role}>
               <h2>{role}</h2>
