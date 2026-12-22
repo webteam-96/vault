@@ -59,8 +59,7 @@
 .otpv-layer { position: absolute; inset: 0; z-index: -1; border-radius: inherit; }
 .otpv-layer.pale { background: var(--steel-200); }
 .otpv-layer.wine { background: linear-gradient(#ffffff2b, #fff0 48%), var(--btn); box-shadow: inset 0 1px 0 #ffffff55, 0 14px 24px -12px #6d123099; }
-.otpv-layer.green { background: linear-gradient(#ffffff33, #fff0 48%), linear-gradient(#27ad52, #15803a); box-shadow: inset 0 1px 0 #ffffff66, 0 14px 24px -10px #1fa84a99; }
-.otpv-btn[data-look='accepted'] .otpv-layer.green { background: linear-gradient(#ffffff40, #fff0 48%), linear-gradient(#34d065, #1fa84a); }
+.otpv-layer.green { background: linear-gradient(#ffffff33, #fff0 48%), linear-gradient(#34d065, #1fa84a); box-shadow: inset 0 1px 0 #ffffff66, 0 14px 24px -10px #1fa84a99; }
 .otpv-layer.red { background: linear-gradient(#ffffff40, #fff0 48%), linear-gradient(#ea4b38, #b3261e); box-shadow: inset 0 1px 0 #ffffff66, 0 14px 24px -10px #b3261e99; }
 .otpv-label { position: absolute; inset: 0; display: grid; place-items: center; white-space: nowrap; }
 .otpv-label svg { grid-area: 1 / 1; width: 28px; height: 28px; }

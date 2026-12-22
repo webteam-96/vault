@@ -14,7 +14,6 @@ const COPY = {
   successTitle: 'Identity verified',
   successText: "This device is now trusted. You're all set.",
   footnote: 'Protected by two-step verification',
-  next: 'Continue →',
 }
 export interface OtpVerificationProps {
   length?: number
@@ -72,7 +71,7 @@ export function reducer(s: State, a: Action): State {
 
 // Milliseconds after the server's answer at which each step begins. The last error entry is the return to idle;
 // the last success entry opens the next page.
-const TIMES = { success: [300, 600, 1300, 1900, 2900], error: [400, 1300, 1700] }
+const TIMES = { success: [300, 600, 1300, 1900, 2700], error: [400, 1300, 1700] }
 const CALM = { success: [0, 0, 300, 450, 2000], error: [150, 1300, 1450] }
 
 /** Old and new text share one grid cell, so a change never moves what is below it. */
@@ -95,9 +94,8 @@ export function OtpVerification({ length = 6, resendSeconds = 30, onVerify, onRe
   const calm = useReducedMotion() ?? false
   const [s, send] = useReducer(reducer, null, () => start(length, resendSeconds))
   const refs = useRef<(HTMLInputElement | null)[]>([])
-  const button = useRef<HTMLButtonElement>(null)
   const run = useRef(0) // answers from an older request are ignored, also after unmount
-  const asking = useRef(false), done = useRef(false)
+  const asking = useRef(false)
   const helperId = useId()
   const { phase, step } = s
 
@@ -119,14 +117,11 @@ export function OtpVerification({ length = 6, resendSeconds = 30, onVerify, onRe
   const link = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (phase === 'locked') link.current?.focus({ preventScroll: true }) }, [phase])
   const merged = phase === 'success' && step >= 3
-  useEffect(() => { if (merged) button.current?.focus({ preventScroll: true }) }, [merged])
 
-  const leave = () => { if (!done.current) { done.current = true; onContinue() } } // once, by the timer or by the button
-  useEffect(() => { if (phase === 'success' && step === 5) leave() }, [phase, step]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (phase === 'success' && step === 5) onContinue() }, [phase, step]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (merged) return leave()
     if (phase !== 'idle' || s.digits.includes('') || asking.current) return
     asking.current = true // state has not updated yet when Enter and a click arrive together
     const mine = ++run.current
@@ -151,7 +146,7 @@ export function OtpVerification({ length = 6, resendSeconds = 30, onVerify, onRe
   const title = merged ? t.successTitle : locked ? 'Request a new code' : s.retry ? 'Incorrect code' : 'Verification code'
   const subtitle = merged ? t.successText : locked ? (s.reason ?? 'You have used every attempt for this code.') : bad ? 'Double-check the code and try again.' : s.retry ? 'Enter the code again or request a new one.' : t.subtitle
   const slots: SlotLook = merged ? 'merged' : phase === 'success' ? 'accepted' : bad ? (step >= 2 ? 'clearing' : 'rejected') : phase === 'verifying' ? 'busy' : phase
-  const look: ButtonLook = merged ? 'continue' : phase === 'success' ? 'accepted' : bad ? 'rejected' : phase === 'verifying' ? 'busy' : locked || s.digits.includes('') ? 'off' : 'ready'
+  const look: ButtonLook = merged ? 'opening' : phase === 'success' ? 'accepted' : bad ? 'rejected' : phase === 'verifying' ? 'busy' : locked || s.digits.includes('') ? 'off' : 'ready'
   const alert = bad ? (step >= 1 ? s.alert : '') : s.alert
   const again = s.wait > 0 && !locked
     ? <span>Didn't get a code? Resend in <b className="otpv-clock">{clock(s.wait)}</b></span>
@@ -187,7 +182,7 @@ export function OtpVerification({ length = 6, resendSeconds = 30, onVerify, onRe
               : helper === 'again' ? again : null}
           </Swap>
         </div>
-        <VerifyButton ref={button} look={look} label={t.verify} continueLabel={t.next} calm={calm} />
+        <VerifyButton look={look} label={t.verify} calm={calm} />
         {/* While the red line holds the helper's place, the way to a new code stays reachable here. */}
         <div className="otpv-foot">{helper === 'alert' && !bad && again}</div>
 

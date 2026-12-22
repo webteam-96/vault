@@ -327,7 +327,7 @@ export function DeleteAccount() {
       <p>{n(s.items.length, 'item', 'items')}, {n(s.members.length, 'family member', 'family members')} and {n(s.loans.length, 'loan', 'loans')} are removed. Your family will never receive what you left for them. No one at Vault can bring it back.</p>
       {!sent ? <button className="btn danger" onClick={send}>Send me a code to delete</button>
         : <Otp to="your mobile number" onResend={ask} celebrate={false} hint={devCode && <>{NO_SMS} Your code is <b>{devCode}</b>.</>}
-            copy={{ verify: 'Delete my account forever', successTitle: 'Account deleted', successText: 'Your vault and everything in it has been removed.', footnote: 'Confirmed with a one-time code', next: 'Close' }}
+            copy={{ verify: 'Delete my account forever', successTitle: 'Account deleted', successText: 'Your vault and everything in it has been removed.', footnote: 'Confirmed with a one-time code' }}
             verify={deleteAccount} onDone={async () => { await leave(); go('/welcome') }} />}
       <p role="alert" className="err">{err}</p>
     </Screen>
