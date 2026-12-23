@@ -43,6 +43,9 @@
 - [x] A trusted person who has not yet confirmed a reported death sees a red alert on Home that opens the
   confirm button; the press-and-hold button's text is readable again (it was dark on dark red). Chrome 390 and 1440.
 
+- [x] Partner overview redesigned as a work page: renewals band, allowed / no answer split, clients to call (tel: link),
+  who has not answered with a reminder to copy. Phone: menu in two rows, client table as cards. 93 API + 19 web tests; Chrome 360-1440.
+
 ## Not done
 - Phase 4 still open: Aadhaar eSign (needs a provider), sending the link by SMS (needs a provider; the owner
   copies the link for now, and it is shown only once), editing a loan (delete and record again instead).

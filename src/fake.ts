@@ -105,8 +105,8 @@ function seed(): Db {
   const client = (phone: string, status: string, daysAgo: number, name: string | null = null) => db.clients.push({ id: db.n++, partnerPhone: firm, phone, name, status, invitedAt: iso(-daysAgo) })
   client(ramesh.u.phone, 'active', 40, 'Ramesh Kulkarni'); client(lata.u.phone, 'active', 33, 'Lata Deshmukh'); client(gopal.u.phone, 'active', 21, 'Gopal Iyer')
   client(vinod.u.phone, 'active', 18, 'Vinod Agarwal'); client(shobha.u.phone, 'active', 12); client(rekha.u.phone, 'active', 6, 'Rekha Pandey')
-  client('9811100031', 'invited', 2, 'Mahesh Joshi'); client('9833300007', 'invited', 9, 'Sunil Gokhale'); client('9833300008', 'invited', 15); client('9833300010', 'invited', 4)
-  client('9833300011', 'invited', 1); client('9833300009', 'declined', 26); client('9833300012', 'declined', 30)
+  client('9811100031', 'invited', 2, 'Mahesh Joshi'); client('9833300007', 'invited', 9, 'Sunil Gokhale'); client('9833300008', 'invited', 15, 'Farhan Qureshi'); client('9833300010', 'invited', 4, 'Kavita Shinde')
+  client('9833300011', 'invited', 1); client('9833300009', 'declined', 26, 'Prakash Menon'); client('9833300012', 'declined', 30, 'Usha Bhatt')
   return db
 }
 

@@ -654,16 +654,11 @@ tbody tr:hover { background: var(--steel-100); }
 .dash .panel .hint { margin: 0; }
 .dash .panel .btn.small { margin: 0; justify-self: start; }
 .bars { --lab: 118px; list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.bars.wide { --lab: 142px; }
 .bars li { display: grid; grid-template-columns: var(--lab) 1fr 28px; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; }
 .bars span { font-size: 14.5px; color: var(--muted); white-space: nowrap; }
 .bars i { height: 14px; width: max(2px, calc(var(--w) * 100%)); border-radius: 0 4px 4px 0; background: var(--fill); transform-origin: left; animation: grow .6s var(--out) both; }
 .bars b { text-align: right; }
 .bars li:hover i { filter: brightness(1.15); }
-.meter { height: 14px; border-radius: 4px; background: var(--steel-200); overflow: hidden; }
-.meter i { display: block; height: 100%; width: calc(var(--w) * 100%); border-radius: 0 4px 4px 0; background: var(--fill); transform-origin: left; animation: grow .6s var(--out) both; }
-.bignum { margin: 0; color: var(--muted); }
-.bignum b { font: 400 40px/1.1 var(--serif); color: var(--ink); }
 .todo { list-style: none; margin: 0; padding: 0; }
 .todo li { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
 .todo li + li { border-top: 1px solid var(--steel-200); }
@@ -755,3 +750,54 @@ td .btn.small { margin: 0; min-height: 36px; }
   .topbar .me { padding: 3px; }
   .dash main { padding-top: 18px; }
 }
+
+/* Partner overview: what is due, who allowed the firm, who to call, who to remind. */
+.desk2 { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px; }
+.band { display: grid; align-content: center; justify-items: start; gap: 10px; padding: 28px 32px; border-radius: 22px; background: var(--wine); color: #fff; animation: rise .42s var(--out) both; }
+.band p { margin: 0; color: #fdeee9; }
+.bandnum { display: flex; align-items: center; gap: 18px; font: 400 26px/1.2 var(--serif); text-wrap: balance; }
+.bandnum b { font-size: 84px; line-height: .95; font-weight: 400; }
+.band .btn.small { margin: 6px 0 0; background: #fff; color: #7a1734; }
+.split { display: flex; gap: 2px; height: 18px; }
+.split i { flex: 1 1 0; background: var(--fill); }
+.split i:first-child { border-radius: 6px 0 0 6px; }
+.split i:last-child { border-radius: 0 6px 6px 0; }
+.split i:only-child { border-radius: 6px; }
+.split .wait, .splitkey .wait { background: #bd7433; }
+:root[data-theme='dark'] :is(.split, .splitkey) .wait { background: #d08a30; }
+.splitkey { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 -10px -10px; }
+.splitkey button { display: grid; gap: 2px; padding: 8px 10px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background-color .15s; }
+.splitkey button:hover { background: var(--tint); }
+.splitkey b { font: 400 36px/1.1 var(--serif); }
+.splitkey span { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14.5px; }
+.splitkey i { width: 10px; height: 10px; border-radius: 3px; background: var(--fill); }
+.desk2 .todo li { min-height: 60px; }
+.desk2 .todo b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk2 .todo .btn.small { flex: none; }
+.desk2 .textlink { justify-self: start; padding: 0; }
+@media (max-width: 1000px) { .desk2 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .band { padding: 22px 20px; }
+  .bandnum { font-size: 21px; gap: 14px; }
+  .bandnum b { font-size: 64px; }
+  /* The menu takes two short rows: the name with the switches beside it, then the sections. */
+  .side { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .side nav { grid-row: 2; grid-column: 1 / -1; }
+  .side nav button { gap: 8px; padding: 0 10px; }
+  .sidefoot { padding: 0; border: 0; flex-wrap: nowrap; }
+  .sidefoot .themesw { font-size: 13.5px; gap: 8px; white-space: nowrap; }
+  .sideout { font-size: 0; gap: 0; min-width: 44px; justify-content: center; padding: 0; }
+  /* Each client becomes a small card, so nothing hides past the right edge. */
+  .clients thead { position: absolute; clip-path: inset(50%); }
+  .clients, .clients tbody { display: block; }
+  .clients tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 12px 14px; }
+  .clients td { padding: 0; border: 0; overflow: hidden; text-overflow: ellipsis; }
+  .clients td:nth-child(even) { justify-self: end; }
+  .clients td:nth-child(2) { order: 1; justify-self: start; }
+  .clients td:nth-child(3) { justify-self: end; }
+  .clients td:nth-child(4) { order: 3; justify-self: start; color: var(--muted); font-size: 14.5px; }
+  .clients td:nth-child(4)::before { content: 'Invited '; }
+  .clients td:nth-child(5) { order: 2; justify-self: end; }
+  .clients td:nth-child(6) { order: 4; }
+}
+@media (max-width: 380px) { .side nav button { gap: 5px; padding: 0 6px; font-size: 15px; } }

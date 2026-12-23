@@ -272,9 +272,9 @@ function Kpi({ label, value, sub, icon, onClick }: { label: string; value: numbe
 }
 
 // One series, one colour: the label on the left and the number on the right carry the meaning.
-function Bars({ rows, label, wide }: { rows: [string, number][]; label: string; wide?: boolean }) {
+function Bars({ rows, label }: { rows: [string, number][]; label: string }) {
   const max = Math.max(1, ...rows.map(r => r[1]))
-  return <ul className={wide ? 'bars wide' : 'bars'} aria-label={label}>{rows.map(([n, v]) => <li key={n} title={`${n}: ${v}`}><span>{n}</span><i style={{ '--w': v / max } as CSSProperties} /><b>{v}</b></li>)}</ul>
+  return <ul className="bars" aria-label={label}>{rows.map(([n, v]) => <li key={n} title={`${n}: ${v}`}><span>{n}</span><i style={{ '--w': v / max } as CSSProperties} /><b>{v}</b></li>)}</ul>
 }
 
 const nextStep = (c: api.ReviewClaim) =>
@@ -393,6 +393,7 @@ export function Review() {
 
 type Client = api.PartnerData['clients'][number]
 const label = (c: Client) => c.name || phone(c.phone)
+const ago = (at: string) => { const d = Math.floor((Date.now() - Date.parse(at)) / 864e5); return d < 1 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago` }
 
 function ClientEdit({ c, onBack, onSaved, onRemoved }: { c: Client; onBack: () => void; onSaved: () => Promise<void>; onRemoved: () => Promise<void> }) {
   const [name, setName] = useState(c.name ?? '')
@@ -435,6 +436,7 @@ export function Partner() {
   const [show, setShow] = useState<'all' | 'active' | 'invited' | 'due'>('all')
   const [q, setQ] = useState('')
   const [editId, setEditId] = useState<number>()
+  const [copied, setCopied] = useState<number>()
   const [read, mark] = useRead()
   const reload = async () => { try { setData(await api.getPartnerClients()); setErr('') } catch (e) { setErr((e as Error).message) } }
   useEffect(() => { if (me?.partnerFirm) reload() }, [me])
@@ -461,12 +463,21 @@ export function Partner() {
     ...(invited.length ? [{ id: 'invited:' + invited.length, icon: 'clock', title: `${invited.length} invited ${invited.length === 1 ? 'client has' : 'clients have'} not allowed your firm yet`, sub: 'Ask them to open the Vault app', go: () => go('clients', 'invited') }] : []),
   ]
   const unread = notes.filter(n => !read.includes(n.id)).length
-  const nav: Nav[] = [['overview', 'Overview', 'home'], ['clients', 'Clients', 'family', clients.length], ['invite', 'Invite clients', 'plus']]
+  const nav: Nav[] = [['overview', 'Overview', 'home'], ['clients', 'Clients', 'family', clients.length], ['invite', 'Invite', 'plus']]
   const frame = (body: ReactNode) => <Dash role="For partners" title={me.partnerFirm ?? 'Vault for partners'} unread={unread} me={me} onOut={out} nav={nav} tab={tab} onTab={t => go(t)}>{body}</Dash>
   if (!me.partnerFirm) return frame(<><h1>Partner dashboard</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault partner.</b> Sign out and use your firm's registered number.</span></p></>)
   if (tab === 'profile') return frame(<Profile me={me} role={me.partnerFirm} onSaved={setMe} onOut={out} />)
   if (tab === 'notes') return frame(<Notes notes={notes} read={read} mark={mark} />)
   const refresh = <button className="btn ghost small" onClick={reload}>Refresh</button>
+  const late = [...invited].sort((a, b) => a.invitedAt.localeCompare(b.invitedAt)) // the longest wait first
+  const who = (c: Client, sub: string) => <><span className="initials">{initials(c.name ?? '') || c.phone.slice(-2)}</span><span className="grow"><b>{label(c)}</b><small>{sub}</small></span></>
+  const remind = async (c: Client) => {
+    setErr('')
+    try {
+      await navigator.clipboard.writeText(`Namaste${c.name ? ' ' + c.name : ''}, ${me.partnerFirm} has invited you on Vault. Please open the Vault app, sign in with this mobile number and tap Allow. We will then see how many of your renewals are due, never your papers.`)
+      setCopied(c.id)
+    } catch { setErr('The reminder could not be copied. Allow copying in your browser and try again.') }
+  }
   const privacy = <p className="privacy"><Icon n="lock" size={18} />You see who has allowed you and how many renewals are due, never what is inside a vault.</p>
 
   if (tab === 'invite') return frame(<>
@@ -496,27 +507,37 @@ export function Partner() {
   </>)
 
   if (tab === 'overview') return frame(<>
-    <div className="pagehead"><div><h1>Overview</h1><p className="hint">{clients.length} clients, {renewals} renewals due</p></div>{data && refresh}</div>
-    <div className="kpis">
-      <Kpi label="Renewals due in 30 days" value={renewals} sub={`Across ${due.length} clients`} icon="bell" onClick={() => go('clients', 'due')} />
-      <Kpi label="Clients invited" value={clients.length} sub="Everyone on your list" icon="family" onClick={() => go('clients')} />
-      <Kpi label="Clients active" value={active.length} sub="They allowed your firm" icon="check" onClick={() => go('clients', 'active')} />
-      <Kpi label="Waiting to allow" value={invited.length} sub="Invited, no answer yet" icon="clock" onClick={() => go('clients', 'invited')} />
-    </div>
-    {!data ? <p className="empty">Loading clients…</p> : <div className="grid3">
-      <section className="panel">
-        <h2>Renewals due, by client</h2>
-        {due.length ? <Bars wide label="Renewals due in 30 days for each client" rows={due.slice(0, 6).map(c => [label(c), c.renewals ?? 0])} /> : <p className="hint">No renewals are due in the next 30 days.</p>}
-        <button className="btn ghost small" onClick={() => go('clients', 'due')}>See all clients with renewals</button>
+    <div className="pagehead"><div><h1>Overview</h1><p className="hint">{clients.length} {clients.length === 1 ? 'client' : 'clients'} on your list</p></div><span className="pair"><button className="btn small" onClick={() => go('invite')}>Invite clients</button>{data && refresh}</span></div>
+    {!data ? <p className="empty">Loading clients…</p> : clients.length === 0 ? <p className="empty">No clients yet. Invite them with their mobile numbers.</p> : <div className="desk2">
+      <section className="band" aria-label="Renewals due">
+        <p className="bandnum"><b>{renewals}</b> {renewals === 1 ? 'renewal' : 'renewals'} due in the next 30 days</p>
+        <p>{due.length === 0 ? 'None of your clients has anything to renew soon.' : due.length === 1 ? 'One client has something to renew.' : `${due.length} clients have something to renew.`}</p>
+        {due.length > 0 && <button className="btn small" onClick={() => go('clients', 'due')}>See these clients</button>}
       </section>
       <section className="panel">
-        <h2>Clients who allowed you</h2>
-        <p className="bignum"><b>{active.length}</b> of {clients.length}</p>
-        <div className="meter" role="img" aria-label={`${active.length} of ${clients.length} clients are active`}><i style={{ '--w': clients.length ? active.length / clients.length : 0 } as CSSProperties} /></div>
-        <p className="hint">{invited.length} invited {invited.length === 1 ? 'client has' : 'clients have'} not allowed your firm yet. Ask them to open the Vault app.</p>
-        <button className="btn small" onClick={() => go('invite')}>Invite more clients</button>
+        <h2>Who has allowed your firm</h2>
+        <div className="split" aria-hidden="true">{active.length > 0 && <i style={{ flexGrow: active.length }} />}{invited.length > 0 && <i className="wait" style={{ flexGrow: invited.length }} />}</div>
+        <div className="splitkey">
+          <button onClick={() => go('clients', 'active')}><b>{active.length}</b><span><i />Allowed</span></button>
+          <button onClick={() => go('clients', 'invited')}><b>{invited.length}</b><span><i className="wait" />No answer yet</span></button>
+        </div>
+      </section>
+      <section className="panel">
+        <h2>Clients to call</h2>
+        {due.length ? <ul className="todo">{due.slice(0, 5).map(c => <li key={c.id}>{who(c, c.name ? phone(c.phone) : 'No name yet')}<span className="pill info">{c.renewals} due</span><a className="btn ghost small" href={'tel:+91' + c.phone} aria-label={'Call ' + label(c)}>Call</a></li>)}</ul>
+          : <p className="hint">Nobody needs a call about a renewal right now.</p>}
+        {due.length > 5 && <button className="textlink" onClick={() => go('clients', 'due')}>See all {due.length}</button>}
+      </section>
+      <section className="panel">
+        <h2>Waiting for an answer</h2>
+        {late.length ? <>
+          <p className="hint">Vault does not send messages yet. Copy a reminder and send it yourself.</p>
+          <ul className="todo">{late.slice(0, 4).map(c => <li key={c.id}>{who(c, 'Invited ' + ago(c.invitedAt))}<button className="btn ghost small" aria-label={'Copy a reminder for ' + label(c)} onClick={() => remind(c)}>{copied === c.id ? 'Copied' : 'Copy reminder'}</button></li>)}</ul>
+          {late.length > 4 && <button className="textlink" onClick={() => go('clients', 'invited')}>See all {late.length}</button>}
+        </> : <p className="hint">Everyone you invited has allowed your firm.</p>}
       </section>
     </div>}
+    <p className="sr" role="status">{copied ? 'Reminder copied.' : ''}</p>
     {privacy}
     <p role="alert" className="err">{err}</p>
   </>)
@@ -541,7 +562,7 @@ export function Partner() {
     {!data ? <p className="empty">Loading clients…</p> : clients.length === 0 ? <p className="empty">No clients yet. Invite them with their mobile numbers.</p>
       : shown.length === 0 ? <p className="empty">No client matches. Clear the search or choose another group.</p> : (
       <div className="tablewrap">
-        <table>
+        <table className="clients">
           <thead><tr><th>Client</th><th>Mobile</th><th>Status</th><th>Invited</th><th>Renewals</th><th aria-label="Edit" /></tr></thead>
           <tbody>{shown.map(c => <tr key={c.id} className="go" onClick={() => setEditId(c.id)}><td><span className="initials">{initials(c.name ?? '') || c.phone.slice(-2)}</span>{c.name ? <b>{c.name}</b> : <small>No name yet</small>}</td><td>{phone(c.phone)}</td><td><span className={'pill ' + (c.status === 'active' ? 'confirmed' : 'waiting')}>{c.status === 'active' ? 'Active' : 'Invited'}</span></td><td>{when(c.invitedAt)}</td><td>{c.status !== 'active' ? <small>Not shared yet</small> : c.renewals ? <span className="pill info">{c.renewals} due</span> : <small>None due</small>}</td><td><button className="btn ghost small" aria-label={'Edit ' + label(c)} onClick={e => { e.stopPropagation(); setEditId(c.id) }}>Edit</button></td></tr>)}</tbody>
         </table>

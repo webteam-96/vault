@@ -89,8 +89,8 @@ public static class Seed
             void Client(string phone, string status, int daysAgo, string? name = null) => db.PartnerClients.Add(new PartnerClient { PartnerPhone = firm, Phone = phone, Name = name, Status = status, InvitedAt = now.AddDays(-daysAgo) });
             Client(ramesh.u.Phone, "active", 40, "Ramesh Kulkarni"); Client(lata.u.Phone, "active", 33, "Lata Deshmukh"); Client(gopal.u.Phone, "active", 21, "Gopal Iyer");
             Client(vinod.u.Phone, "active", 18, "Vinod Agarwal"); Client(shobha.u.Phone, "active", 12); Client(rekha.u.Phone, "active", 6, "Rekha Pandey");
-            Client(Sample, "invited", 2, "Mahesh Joshi"); Client("9833300007", "invited", 9, "Sunil Gokhale"); Client("9833300008", "invited", 15); Client("9833300010", "invited", 4);
-            Client("9833300011", "invited", 1); Client("9833300009", "declined", 26); Client("9833300012", "declined", 30);
+            Client(Sample, "invited", 2, "Mahesh Joshi"); Client("9833300007", "invited", 9, "Sunil Gokhale"); Client("9833300008", "invited", 15, "Farhan Qureshi"); Client("9833300010", "invited", 4, "Kavita Shinde");
+            Client("9833300011", "invited", 1); Client("9833300009", "declined", 26, "Prakash Menon"); Client("9833300012", "declined", 30, "Usha Bhatt");
         }
         db.SaveChanges();
     }

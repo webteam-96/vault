@@ -73,3 +73,4 @@
 - 2026-12-22 — Vercel builds the no-server version (vercel.json). The normal build needs the .NET API, which Vercel does not run, so "Send code" failed there with a 404.
 - 2026-12-22 — Code card colours: the user asked for the app's theme, so the spec's blue became Wine and the card follows dark mode; green and red stay for the result. After success it opens the next page by itself at 2.7 s. The spec's Continue button was removed at the user's request; the green circle spins instead.
 - 2026-12-23: The one-time code block has no box of its own (user request): inside the staff sign-in panel it made a box in a box. It sits directly on the page everywhere.
+- 2026-12-23: Partner overview drops the four number tiles and the bar chart: each number appeared twice and the bars compared 1s and 2s. Lists of who to call and who to remind replace them. A client who declined still shows as "No answer yet", as before.
