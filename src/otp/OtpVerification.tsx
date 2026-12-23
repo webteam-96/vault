@@ -155,7 +155,7 @@ export function OtpVerification({ length = 6, resendSeconds = 30, onVerify, onRe
 
   return (
     <div className="otpv">
-      <form className="otpv-card" onSubmit={submit} noValidate>
+      <form className="otpv-form" onSubmit={submit} noValidate>
         <div className="otpv-top">
           {celebrate && !calm && phase === 'success' && step >= 2 && <SuccessBurst />}
           <ShieldIcon tone={bad ? 'red' : phase === 'success' && step >= 1 ? 'green' : 'wine'} pop={phase === 'success' && step >= 2} calm={calm} />

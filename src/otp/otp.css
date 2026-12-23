@@ -1,8 +1,7 @@
-/* OTP card, in the app's own Wine tokens, so it follows light and dark mode. Green and red are kept for the result.
+/* OTP block, with no box of its own: it sits on whatever page or panel holds it. In the app's own Wine tokens, so it follows light and dark mode. Green and red are kept for the result.
    Sizes follow the card's own width, because the mobile app sits in a 390px frame on a wide screen. */
 .otpv { container-type: inline-size; width: 100%; max-width: 420px; margin-inline: auto; --good: color-mix(in srgb, var(--ok) 13%, var(--paper)); --wrong: color-mix(in srgb, var(--bad) 9%, var(--paper)); --slot: color-mix(in srgb, var(--steel-100) 70%, var(--paper)); font-family: var(--font); }
-.otpv-card { position: relative; display: grid; justify-items: stretch; padding: 32px; border-radius: 36px; text-align: center; color: var(--ink);
-  background: linear-gradient(var(--paper), color-mix(in srgb, var(--steel-100) 45%, var(--paper))); box-shadow: var(--lift), 0 34px 60px -30px #5c0f2866; }
+.otpv-form { position: relative; display: grid; justify-items: stretch; text-align: center; color: var(--ink); }
 .otpv-top { position: relative; display: grid; place-items: center; height: 118px; }
 .otpv-shield { position: relative; width: 88px; height: 112px; }
 .otpv-shield svg { display: block; width: 88px; height: 100px; overflow: visible; }
@@ -49,7 +48,7 @@
 .otpv-help .safe { color: var(--ok); }
 .otpv-clock { font-variant-numeric: tabular-nums; color: var(--ink); }
 .otpv-link { line-height: inherit; padding: 6px 2px; margin: -6px 0; border: 0; background: none; color: var(--steel-700); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.otpv-foot { display: grid; justify-items: center; height: 22px; margin: 10px 0 -14px; font-size: 14px; line-height: 22px; color: var(--muted); }
+.otpv-foot { display: grid; justify-items: center; height: 22px; margin-top: 10px; font-size: 14px; line-height: 22px; color: var(--muted); }
 
 .otpv-btnrow { display: grid; justify-items: center; height: 56px; margin-top: 16px; }
 .otpv-btn { position: relative; height: 56px; min-width: 56px; max-width: 100%; padding: 0; border: 0; border-radius: 28px; background: none; color: #fff; font-size: 16px; font-weight: 600; isolation: isolate; }
@@ -72,12 +71,10 @@
 .otpv-ripple { width: 96px; height: 96px; margin: -48px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #34d065; }
 .otpv-sr { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-@container (max-width: 400px) {
-  .otpv-card { padding: 24px 22px; border-radius: 30px; }
+@container (max-width: 340px) {
   .otpv-row { gap: 7px; }
 }
 @container (max-width: 330px) {
-  .otpv-card { padding: 22px 16px; border-radius: 28px; }
   .otpv-row { gap: 5px; }
   .otpv-slot, .otpv-slot input, .otpv-ring { border-radius: 13px; }
   .otpv-help { min-height: 40px; line-height: 20px; }
