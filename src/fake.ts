@@ -30,6 +30,7 @@ type Client = { id: number; partnerPhone: string; phone: string; name?: string |
 type Db = {
   users: User[]; sessions: Record<string, string>; otps: Record<string, { code: string; exp: number; tries: number }>
   members: Member[]; items: Item[]; loans: Loan[]; release: Record<string, { days: number; trusted: string[] }>; claims: Claim[]; clients: Client[]; n: number
+  named?: boolean // the sample clients' names are filled in; see load()
 }
 
 const KEY = 'vault-demo-3' // the number changes when the sample data does, so old browsers start again
@@ -49,7 +50,7 @@ const stage = (c: Claim) =>
 const cert = (name: string, date: string) => btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="760" font-family="Georgia,serif"><rect width="600" height="760" fill="#fbfaf5"/><rect x="18" y="18" width="564" height="724" fill="none" stroke="#8e1b2b" stroke-width="3"/><text x="300" y="96" font-size="30" text-anchor="middle" fill="#2c1019">Certificate of Death</text><text x="300" y="128" font-size="15" text-anchor="middle" fill="#7a5d65">Sample document</text><text x="70" y="220" font-size="19" fill="#2c1019">Name of the deceased: ${name}</text><text x="70" y="264" font-size="19" fill="#2c1019">Date of death: ${date}</text><text x="70" y="308" font-size="19" fill="#2c1019">Place of death: Pune, Maharashtra</text><text x="70" y="352" font-size="19" fill="#2c1019">Registration number: D-2026-04417</text><circle cx="470" cy="610" r="52" fill="#8e1b2b"/><text x="470" y="617" font-size="15" text-anchor="middle" fill="#fff">REGISTRAR</text></svg>`)
 
 function seed(): Db {
-  const db: Db = { users: [], sessions: {}, otps: {}, members: [], items: [], loans: [], release: {}, claims: [], clients: [], n: 1 }
+  const db: Db = { users: [], sessions: {}, otps: {}, members: [], items: [], loans: [], release: {}, claims: [], clients: [], n: 1, named: true }
   const owner = (name: string, phone: string, days: number, family: [string, string, string][]) => {
     const u = { id: id(), phone, name }
     db.users.push(u)
@@ -113,7 +114,16 @@ function seed(): Db {
 
 let db: Db | undefined
 addEventListener('storage', e => { if (e.key === KEY) db = undefined }) // another tab changed the data: read it again
-const load = (): Db => db ??= JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? seed()
+const load = (): Db => db ??= fillNames(JSON.parse(localStorage.getItem(KEY) ?? 'null')) ?? seed()
+/** Older sample data had clients without a name. Fill them in once, keep everything the user changed, and never undo a name they clear later. */
+function fillNames(old: Db | null) {
+  if (old && !old.named) {
+    const now = seed().clients
+    for (const c of old.clients) c.name ??= now.find(n => n.phone === c.phone)?.name
+    old.named = true
+  }
+  return old
+}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* storage is full: the change lasts until this page closes */ } }
 
 class Refuse extends Error { constructor(public status: number, public data: unknown) { super('refused') } }
