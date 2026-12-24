@@ -47,6 +47,8 @@ export class ApiError extends Error {
   constructor(public status: number, message: string, public triesLeft?: number) { super(message) }
 }
 const UNREACHABLE = 'Cannot reach Vault. Check your connection and try again.'
+// Load the sample data with the page, not at the first tap: by then the connection, or an older deploy's file, may be gone.
+if (import.meta.env.VITE_DEMO === '1') void import('./fake').catch(() => {}) // send() tries again and reports it
 
 async function send(method: string, path: string, body?: unknown) {
   let r: Response

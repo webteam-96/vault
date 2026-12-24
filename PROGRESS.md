@@ -71,3 +71,4 @@
 - 2026-12-24: Profile photo done (web and server). Fixed: adding a paper opened the name page; mobile choice switches were squashed. Checked in Chrome and on a copy of the old server database; not on a real phone.
 - [x] Web application: owner login with the full mobile process (papers, loans, family, reminders, shared with me). Verified in Chrome
   at 1440x900 and 390x700: sign in, add and delete a sealed paper, record and delete a loan, switch to partner and back, sign out.
+- 2026-12-24: Fixed "Cannot reach Vault" when the connection or the local server stopped after the page opened (no-server version): the sample data now loads with the page. Reproduced on the live site, fixed and checked locally with the network cut.
