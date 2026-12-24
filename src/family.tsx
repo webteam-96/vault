@@ -10,6 +10,10 @@ const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
 
 // Owner side
 
+const papers = (n: number) => `${n} ${n === 1 ? 'paper' : 'papers'}`
+const shared = (now: number, after: number) =>
+  now && after ? `${papers(now)} now, ${after} more after you are gone` : now ? `${papers(now)} now` : after ? `${papers(after)} after you are gone` : 'No papers shared yet'
+
 export function Family() {
   const { s } = useStore()
   const count = (id: string, who: string) => s.items.filter(i => i.who === who && i.members.includes(id)).length
@@ -20,8 +24,7 @@ export function Family() {
         {s.members.map(m => (
           <div className="row" key={m.id}>
             <span className="initials" aria-hidden="true">{m.name.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}</span>
-            <span className="grow"><b>{m.name}</b><small>{m.relation}{m.joined ? '' : ', not joined yet'}</small></span>
-            <span className="end"><small>Sees {count(m.id, 'now')} now</small><small>{count(m.id, 'after')} after your death</small></span>
+            <span className="grow"><b>{m.name}</b><small>{m.relation}{m.joined ? '' : ', not joined yet'}</small><small>{shared(count(m.id, 'now'), count(m.id, 'after'))}</small></span>
           </div>
         ))}
       </div>
