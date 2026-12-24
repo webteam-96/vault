@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { day, fmt } from './store'
 import * as api from './api'
+import { Face, PhotoField } from './photo'
 import { DarkSwitch, Field, Icon, Otp, Seal } from './ui'
 
 const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
-type Me = { phone: string; name: string | null; isReviewer: boolean; partnerFirm: string | null }
+type Me = { phone: string; name: string | null; photo: string | null; isReviewer: boolean; partnerFirm: string | null }
 // Who is signed in, shared by the two dashboards so a number that signs in on the wrong page lands on its own.
 let current: Me | undefined
 const useMe = (page: 'review' | 'partner') => {
@@ -202,7 +203,7 @@ function Dash({ role, title, me, onOut, nav, tab, onTab, unread, children }: { r
           <span className="grow"><b>{title}</b><small>{today()}</small></span>
           <button className="bell" aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'} aria-current={tab === 'notes' ? 'page' : undefined} onClick={() => onTab('notes')}><Icon n="bell" size={22} />{unread > 0 && <em>{unread}</em>}</button>
           <button className="me" aria-label="Your profile" aria-current={tab === 'profile' ? 'page' : undefined} onClick={() => onTab('profile')}>
-            <span className="initials">{initials(me.name ?? '') || me.phone.slice(-2)}</span><span><b>{me.name || 'Add your name'}</b><small>{phone(me.phone)}</small></span>
+            <span className="initials"><Face photo={me.photo} initials={initials(me.name ?? '') || me.phone.slice(-2)} /></span><span><b>{me.name || 'Add your name'}</b><small>{phone(me.phone)}</small></span>
           </button>
         </header>
         <main>{children}</main>
@@ -247,7 +248,8 @@ function Profile({ me, role, onSaved, onOut }: { me: Me; role: string; onSaved: 
     <div className="pagehead"><div><h1>Your profile</h1><p className="hint">How you appear in Vault</p></div></div>
     <div className="grid3">
       <section className="panel">
-        <div className="whoami"><span className="initials">{initials(me.name ?? '') || me.phone.slice(-2)}</span><span className="grow"><b>{me.name || 'Add your name'}</b><small>{role}</small></span></div>
+        <div className="whoami"><span className="grow"><b>{me.name || 'Add your name'}</b><small>{role}</small></span></div>
+        <PhotoField photo={me.photo} initials={initials(me.name ?? '') || me.phone.slice(-2)} onSaved={photo => onSaved({ ...me, photo })} />
         <form className="stack" onSubmit={e => { e.preventDefault(); save() }}>
           <label className="field"><span>Your name</span><input value={name} maxLength={60} autoComplete="name" onChange={e => { setName(e.target.value); setMsg('') }} /></label>
           <button className="btn">Save changes</button>

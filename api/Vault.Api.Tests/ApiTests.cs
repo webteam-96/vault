@@ -206,6 +206,30 @@ public class SignUpTests
 
 public class AccountTests
 {
+    [Fact]
+    public async Task ProfilePhoto_IsSavedAndRemoved_AndOnlySmallJpegsAreTaken()
+    {
+        var api = new Api();
+        var me = await api.Owner();
+        async Task<string?> Photo() => (await me.GetFromJsonAsync<JsonElement>("/api/me")).GetProperty("photo").GetString();
+        async Task<HttpStatusCode> Put(string? photo) => (await me.PutAsJsonAsync("/api/me/photo", new { photo })).StatusCode;
+        var jpeg = Convert.ToBase64String([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
+
+        Assert.Null(await Photo());
+        Assert.Equal(HttpStatusCode.NoContent, await Put(jpeg));
+        Assert.Equal(jpeg, await Photo());
+
+        Assert.Equal(HttpStatusCode.BadRequest, await Put("not base64!"));
+        Assert.Equal(HttpStatusCode.BadRequest, await Put(""));
+        Assert.Equal(HttpStatusCode.BadRequest, await Put(Convert.ToBase64String("<svg onload=alert(1)>"u8)));
+        var big = new byte[100 * 1024 + 1]; big[0] = 0xFF; big[1] = 0xD8; big[2] = 0xFF;
+        Assert.Equal(HttpStatusCode.BadRequest, await Put(Convert.ToBase64String(big)));
+        Assert.Equal(jpeg, await Photo()); // a refusal leaves the old photo
+
+        Assert.Equal(HttpStatusCode.NoContent, await Put(null));
+        Assert.Null(await Photo());
+    }
+
     private static readonly object Bundle = Api.Bundle("x1");
 
     [Theory]

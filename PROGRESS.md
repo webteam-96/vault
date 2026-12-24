@@ -68,3 +68,4 @@
 - API: `cd api/Vault.Api && dotnet run` (http://localhost:5052). Tests: `cd api && dotnet test`.
 - Web: `npm install`, `npm run dev` (proxies /api to the API). Tests: `npm test`. Build: `npm run build`.
 - Sample names for staff logins (2026-12-24): 9000000001 Asha Patil, 9000000002 Rahul Verma, 9000000011 Nitin Mehta. Checked in Chrome and on the .NET server (old and empty database).
+- 2026-12-24: Profile photo done (web and server). Fixed: adding a paper opened the name page; mobile choice switches were squashed. Checked in Chrome and on a copy of the old server database; not on a real phone.

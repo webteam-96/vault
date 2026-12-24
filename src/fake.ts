@@ -11,7 +11,7 @@ const STAFF: Record<string, string> = { '9000000001': 'Asha Patil', '9000000002'
 const MAX_FILE = 1024 * 1024 // localStorage holds about 5 MB in all
 
 type Access = { id: string; wrappedKey?: string | null }
-type User = { id: string; phone: string; keyBundle?: Record<string, unknown>; name?: string }
+type User = { id: string; phone: string; keyBundle?: Record<string, unknown>; name?: string; photo?: string | null }
 type Member = { id: string; ownerId: string; name: string; relation: string; phone: string }
 type Item = {
   id: string; ownerId: string; tab: string; kind: string; sealed: boolean; who: string; body: string; wrappedKey: string | null
@@ -186,8 +186,9 @@ const routes: Route[] = [
   ['DELETE', /^\/auth\/session$/, () => undefined],
 
   // Account
-  ['GET', /^\/me$/, ({ d, me }) => ({ phone: me.phone, hasKeys: !!me.keyBundle, name: me.name ?? sampleName(d, me.phone) ?? null, isReviewer: REVIEWERS.includes(me.phone), partnerFirm: PARTNERS[me.phone] ?? null })],
+  ['GET', /^\/me$/, ({ d, me }) => ({ phone: me.phone, hasKeys: !!me.keyBundle, name: me.name ?? sampleName(d, me.phone) ?? null, photo: me.photo ?? null, isReviewer: REVIEWERS.includes(me.phone), partnerFirm: PARTNERS[me.phone] ?? null })],
   ['PUT', /^\/me\/name$/, ({ me, b }) => { const n = typeof b.name === 'string' ? b.name.trim() : ''; if (!n || n.length > 80) no(400, 'Enter your name.'); me.name = n }],
+  ['PUT', /^\/me\/photo$/, ({ me, b }) => { if (b.photo !== null && (typeof b.photo !== 'string' || !/^\/9j\/[A-Za-z0-9+/]*=*$/.test(b.photo) || size(b.photo) > 100 * 1024)) no(400, 'Choose a JPG picture of up to 100 KB.'); me.photo = b.photo }],
   ['GET', /^\/me\/keys$/, ({ me }) => me.keyBundle ?? no(404)],
   ['PUT', /^\/me\/keys$/, ({ me, b }) => { if (me.keyBundle) no(409, 'Keys are already set for this account.'); me.keyBundle = b }],
   ['PUT', /^\/me\/keys\/password$/, ({ me, b }) => { if (!me.keyBundle) no(409, 'Set up your keys first.'); me.keyBundle!.password = { salt: b.salt, iv: b.iv, key: b.key } }],

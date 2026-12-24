@@ -70,7 +70,7 @@ public class MeController(VaultDb db, IConfiguration cfg, IHostEnvironment env) 
     {
         var u = await db.Users.AsNoTracking().FirstAsync(x => x.Id == UserId);
         var name = await db.Profiles.Where(p => p.UserId == u.Id).Select(p => p.Name).FirstOrDefaultAsync();
-        return Ok(new { phone = u.Phone, hasKeys = u.KeyBundle is not null, name, isReviewer = Staff.IsReviewer(cfg, u.Phone), partnerFirm = Staff.PartnerFirm(cfg, u.Phone) });
+        return Ok(new { phone = u.Phone, hasKeys = u.KeyBundle is not null, name, photo = u.Photo, isReviewer = Staff.IsReviewer(cfg, u.Phone), partnerFirm = Staff.PartnerFirm(cfg, u.Phone) });
     }
 
     public record NameRequest(string? Name);
@@ -81,6 +81,24 @@ public class MeController(VaultDb db, IConfiguration cfg, IHostEnvironment env) 
         var name = req.Name?.Trim() ?? "";
         if (name.Length is 0 or > 80) return Problem("Enter your name.", statusCode: 400);
         await Staff.SetName(db, UserId, name);
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    public record PhotoRequest(string? Photo);
+
+    /// <summary>The app sends a small square JPEG in base64; null removes the photo.</summary>
+    [HttpPut("photo")]
+    public async Task<IActionResult> PutPhoto(PhotoRequest req)
+    {
+        const int max = 100 * 1024;
+        if (req.Photo is { } p)
+        {
+            var bytes = new byte[max + 3]; // decoding stops, and fails, when the picture is larger than this
+            if (!Convert.TryFromBase64String(p, bytes, out var n) || n > max || !bytes.AsSpan(0, n).StartsWith(new byte[] { 0xFF, 0xD8, 0xFF }))
+                return Problem("Choose a JPG picture of up to 100 KB.", statusCode: 400);
+        }
+        (await db.Users.FirstAsync(x => x.Id == UserId)).Photo = req.Photo;
         await db.SaveChangesAsync();
         return NoContent();
     }

@@ -116,7 +116,9 @@ export const linkDispute = (link: string, reason: string, note: string) => call<
 // Phase 5: release settings, claims, family view, review
 export type Stage = 'raised' | 'review' | 'waiting' | 'released' | 'cancelled'
 export const putName = (name: string) => call<void>('PUT', '/me/name', { name })
-export const getMe = () => call<{ phone: string; hasKeys: boolean; name: string | null; isReviewer: boolean; partnerFirm: string | null }>('GET', '/me')
+/** A small square JPEG in base64, or null to remove it. */
+export const putPhoto = (photo: string | null) => call<void>('PUT', '/me/photo', { photo })
+export const getMe = () => call<{ phone: string; hasKeys: boolean; name: string | null; photo: string | null; isReviewer: boolean; partnerFirm: string | null }>('GET', '/me')
 export const getRelease = () => call<{ days: number; trusted: string[] }>('GET', '/release')
 export const putRelease = (days: number, trusted: string[]) => call<void>('PUT', '/release', { days, trusted })
 export type OwnerAlert = { id: string; stage: Stage; claimantName: string; relation: string; raisedAt: string; reviewAt: string; releaseAt: string | null; days: number }

@@ -665,7 +665,7 @@ tbody tr:hover { background: var(--steel-100); }
 .todo .grow { display: grid; min-width: 0; flex: 1; }
 .todo small { color: var(--muted); }
 .todo .btn.small { min-height: 38px; }
-.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.web .seg { display: flex; flex-wrap: wrap; gap: 6px; }
 .seg button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--steel-300); font: inherit; font-size: 14.5px; font-weight: 500; cursor: pointer; }
 .seg button em { font-style: normal; color: var(--muted); }
 .seg button[aria-pressed='true'] { background: var(--fill); color: var(--on); box-shadow: none; }
@@ -715,7 +715,6 @@ td .btn.small { margin: 0; min-height: 36px; }
 .notes em { flex: none; padding: 2px 9px; border-radius: 99px; background: var(--fill); color: var(--on); font-style: normal; font-size: 13px; font-weight: 600; }
 .notes button > .icon:last-child { flex: none; color: var(--muted); }
 .whoami { display: flex; align-items: center; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--steel-200); }
-.whoami .initials { width: 56px; height: 56px; font-size: 20px; }
 .whoami .grow { display: grid; }
 .whoami b { font: 400 24px/1.2 var(--serif); }
 .whoami small { color: var(--muted); }
@@ -801,3 +800,14 @@ td .btn.small { margin: 0; min-height: 36px; }
   .clients td:nth-child(6) { order: 4; }
 }
 @media (max-width: 380px) { .side nav button { gap: 5px; padding: 0 6px; font-size: 15px; } }
+
+/* Profile photo: fills the round initials badge it replaces. */
+.face { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.photofield { display: flex; align-items: center; gap: 16px; padding: 4px 0; }
+.photofield .initials { width: 84px; height: 84px; font-size: 28px; }
+.photofield > div { display: grid; gap: 8px; min-width: 0; }
+.photofield small { color: var(--muted); }
+.photofield .err:empty { display: none; }
+.photobtns { display: flex; flex-wrap: wrap; gap: 8px; }
+.photobtns .btn { position: relative; display: inline-flex; align-items: center; gap: 8px; width: auto; margin: 0; }
+.photobtns .btn:focus-within { outline: 3px solid var(--brass); outline-offset: 2px; }

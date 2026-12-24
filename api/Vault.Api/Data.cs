@@ -13,6 +13,8 @@ public class User
     public string? KeyBundle { get; set; }
     /// <summary>Public half of the identity key (JWK), copied out of the bundle so other owners can share items with this person.</summary>
     public string? PublicKey { get; set; }
+    /// <summary>Profile photo, a small JPEG in base64. Shown only to this person.</summary>
+    public string? Photo { get; set; }
 }
 
 public class Member
@@ -217,9 +219,11 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
             .Replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ")
             .Replace("CREATE UNIQUE INDEX ", "CREATE UNIQUE INDEX IF NOT EXISTS ")
             .Replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS "));
-        // ponytail: the one column added after the first database files were made. EF migrations replace this.
+        // ponytail: the columns added after the first database files were made. EF migrations replace this.
         if (Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('PartnerClients') WHERE name = 'Name'").AsEnumerable().Single() == 0)
             Database.ExecuteSqlRaw("ALTER TABLE PartnerClients ADD COLUMN Name TEXT");
+        if (Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('Users') WHERE name = 'Photo'").AsEnumerable().Single() == 0)
+            Database.ExecuteSqlRaw("ALTER TABLE Users ADD COLUMN Photo TEXT");
     }
 
     public void Audit(Guid? userId, string action) => AuditEntries.Add(new AuditEntry { UserId = userId, Action = action, At = Now });

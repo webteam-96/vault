@@ -4,6 +4,7 @@ import { addDays, fmt, go, inDays, names, reminders, rupee, TODAY, useStore, who
 import { mustAgree } from './family'
 import { Count, DarkSwitch, Doc, Field, Icon, Otp, Screen, Seal, SealAnim, Tile } from './ui'
 import { DEMO, NO_SMS, putName, answerPartner, deleteAccount, deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, requestDeleteCode, startSession, verifyCode } from './api'
+import { Face, PhotoField } from './photo'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
 import { DEMO as SAMPLE, openDemo } from './demo'
@@ -214,7 +215,7 @@ export function Home() {
           <span><h1>Namaste{s.name ? ', ' + s.name.split(' ')[0] : ''}</h1><small>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</small></span>
           <span className="heroend">
             <a className="iconbtn" href="#/reminders" aria-label="Reminders"><Icon n="bell" /></a>
-            <a className="iconbtn me" href="#/account" aria-label="Your account">{initials(s.name)}</a>
+            <a className="iconbtn me" href="#/account" aria-label="Your account"><Face photo={s.photo} initials={initials(s.name)} /></a>
           </span>
         </div>
         <a className="findbar" href="#/vault"><Icon n="search" size={20} />Search your vault</a>
@@ -255,11 +256,11 @@ export function Account() {
   return (
     <Screen title="Your account" back="/home">
       <div className="profile">
-        <span className="initials">{initials(s.name)}</span>
+        <span className="initials"><Face photo={s.photo} initials={initials(s.name)} /></span>
         <span className="grow"><b>{s.name || 'Add your name'}</b>{s.phone && <small>+91 {s.phone}</small>}<small>{s.items.length} {s.items.length === 1 ? 'paper' : 'papers'}, {s.members.length} family {s.members.length === 1 ? 'member' : 'members'}</small></span>
       </div>
       <div className="tray">
-        <a className="row" href="#/details"><i className="ico q1"><Icon n="family" size={20} /></i><span className="grow"><b>Edit your details</b><small>Your name, as family and borrowers see it</small></span><Icon n="next" /></a>
+        <a className="row" href="#/profile"><i className="ico q1"><Icon n="family" size={20} /></i><span className="grow"><b>Edit your details</b><small>Your photo, and your name as family and borrowers see it</small></span><Icon n="next" /></a>
         <a className="row" href="#/password"><i className="ico q1"><Icon n="lock" size={20} /></i><span className="grow"><b>Change password</b></span><Icon n="next" /></a>
         {s.partners.length > 0 && <a className="row" href="#/partners"><i className="ico q4"><Icon n="eye" size={20} /></i><span className="grow"><b>Partner firms</b></span><Icon n="next" /></a>}
         <label className="row"><i className="ico q4"><Icon n="eye" size={20} /></i><span className="grow"><b>Dark mode</b></span><DarkSwitch /></label>
@@ -271,7 +272,7 @@ export function Account() {
 }
 
 export function Profile() {
-  const { s, refresh } = useStore()
+  const { s, up, refresh } = useStore()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   return (
@@ -281,6 +282,7 @@ export function Profile() {
         setBusy(true); setErr('')
         try { await putName(String(new FormData(e.currentTarget).get('name')).trim()); await refresh(); go('/account') } catch (x) { setErr((x as Error).message); setBusy(false) }
       }}>
+        <PhotoField photo={s.photo} initials={initials(s.name)} onSaved={photo => up({ photo })} />
         <Field label="Your name" hint="Shown to your family and to people you record a loan with."><input name="name" required maxLength={80} autoComplete="name" defaultValue={s.name ?? ''} /></Field>
         <Field label="Mobile number" hint="This is how you sign in, so it cannot be changed here."><input value={'+91 ' + (s.phone ?? '')} readOnly disabled /></Field>
       </form>
