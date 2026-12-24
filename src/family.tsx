@@ -59,10 +59,10 @@ export function Invite() {
             {['Wife', 'Husband', 'Son', 'Daughter', 'Mother', 'Father', 'Brother', 'Sister', 'Other'].map(r => <option key={r}>{r}</option>)}
           </select>
         </Field>
-        <Field label="Mobile number" hint="Vault does not send invite messages yet. Ask them to sign up with this number; they see nothing until you share an item with them.">
+        <Field label="Mobile number" hint="Ask them to sign up with this number.">
           <input name="phone" type="tel" inputMode="numeric" required pattern="[6-9][0-9]{9}" maxLength={10} title="A 10-digit Indian mobile number" />
         </Field>
-        <Field label="Your name" hint="Shown to them, so they know whose vault this is."><input name="yourName" required maxLength={80} autoComplete="name" defaultValue={yourName()} /></Field>
+        <Field label="Your name"><input name="yourName" required maxLength={80} autoComplete="name" defaultValue={yourName()} /></Field>
       </form>
     </Screen>
   )
@@ -83,13 +83,13 @@ export function Release() {
     <Screen title="Release settings" back="/family"
       foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={trusted.length < 2 || busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button></>}>
       <fieldset><legend>Waiting period</legend>
-        <p>After Vault approves a claim, your family waits this long before anything is released. You can cancel at any time during it.</p>
+        <p>You can cancel a claim at any time in this period.</p>
         <div className="seg">
           {[7, 14, 30].map(d => <label key={d}><input type="radio" name="days" checked={days === d} onChange={() => setDays(d)} />{d} days</label>)}
         </div>
       </fieldset>
       <fieldset><legend>Trusted people</legend>
-        <p>Pick 2 or 3. Two of them must agree that you have died before Vault releases anything.</p>
+        <p>Two of them must confirm your death before anything is released.</p>
         {s.members.length < 2 && <p className="banner"><Icon n="family" /><span>You need at least 2 family members first. <a href="#/invite">Invite a family member</a>.</span></p>}
         <div className="tray">
           {s.members.map(m => {

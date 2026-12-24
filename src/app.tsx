@@ -7,6 +7,7 @@ import * as O from './owner'
 import * as L from './loans'
 import * as F from './family'
 import * as W from './web'
+import { OwnerDash, OwnerHome } from './webowner'
 
 type Role = 'Owner' | 'Borrower' | 'Family member' | 'Vault reviewer' | 'Partner'
 type Route = { n?: number; path: string; title: string; role: Role; el: (param: string) => ReactNode; nav?: string }
@@ -23,6 +24,7 @@ const ROUTES: Route[] = [
   { path: '/partners', title: 'Partner firms', role: 'Owner', el: () => <O.Partners /> },
   { path: '/delete-account', title: 'Delete account', role: 'Owner', el: () => <O.DeleteAccount /> },
   { n: 4, path: '/home', title: 'Home', role: 'Owner', el: () => <O.Home /> },
+  { path: '/notes', title: 'Notifications', role: 'Owner', el: () => null }, // web application only: OwnerDash draws it
   { n: 5, path: '/vault', title: 'My vault', role: 'Owner', el: () => <O.Vault /> },
   { n: 6, path: '/item', nav: '/item/i1', title: 'Item detail', role: 'Owner', el: id => <O.ItemDetail id={id} /> },
   { n: 7, path: '/add', title: 'Add an item', role: 'Owner', el: () => <O.Add /> },
@@ -58,9 +60,10 @@ const ROUTES: Route[] = [
 // Two separate apps share this shell: the mobile app (index.html) and the web application (web.html).
 const APPS = {
   mobile: { roles: ['Owner', 'Borrower', 'Family member'] as Role[], home: '/welcome', name: 'mobile app', other: 'web.html', otherName: 'Open the web application' },
-  web: { roles: ['Vault reviewer', 'Partner'] as Role[], home: '/review', name: 'web application', other: './', otherName: 'Open the mobile app' },
+  web: { roles: ['Owner', 'Family member', 'Vault reviewer', 'Partner'] as Role[], home: '/signup', name: 'web application', other: './', otherName: 'Open the mobile app' },
 }
 
+const ONLY: Record<string, keyof typeof APPS> = { '/welcome': 'mobile', '/notes': 'web' }
 const OPEN = ['/welcome', '/signup', '/secure', '/unlock'] // owner screens that work before sign-in
 
 export function App({ app }: { app: keyof typeof APPS }) {
@@ -70,17 +73,22 @@ export function App({ app }: { app: keyof typeof APPS }) {
   const [open, setOpen] = useState(false)
   const [boot, setBoot] = useState(true)
   const { signedIn, refresh } = useStore()
-  // Only the mobile app restores a saved session. The web application is for staff, who sign in each time.
-  useEffect(() => { (app === 'mobile' ? restoreSession().then(ok => (ok ? refresh() : undefined)).catch(() => {}) : Promise.resolve()).finally(() => setBoot(false)) }, [])
+  // An owner stays signed in, in both apps. Staff sign in each time.
+  useEffect(() => { restoreSession().then(ok => (ok ? refresh() : undefined)).catch(() => {}).finally(() => setBoot(false)) }, [])
   useEffect(() => {
     const f = () => { setH(read()); setOpen(false) }
     addEventListener('hashchange', f)
     return () => removeEventListener('hashchange', f)
   }, [])
-  const mine = ROUTES.filter(x => A.roles.includes(x.role))
+  const mine = ROUTES.filter(x => A.roles.includes(x.role) && (ONLY[x.path] ?? app) === app)
   const r = mine.find(x => h === x.path || h.startsWith(x.path + '/')) ?? mine.find(x => x.path === A.home)!
   const param = h.slice(r.path.length + 1)
   const web = app === 'web'
+  const owner = r.role === 'Owner' || r.role === 'Family member'
+  const entry = OPEN.includes(r.path)
+  useEffect(() => { if (web && owner) W.forgetStaff() }, [r])
+  // In the web application the sign-in page is the first page, so someone already signed in goes on to their vault.
+  useEffect(() => { if (web && signedIn && !boot && r.path === '/signup') location.hash = '/home' }, [r, signedIn, boot])
   // The list of every screen is a building aid, not part of the product. Add ?screens to the address to see it.
   const screens = new URLSearchParams(location.search).has('screens')
   useEffect(() => { document.title = `${r.title} | Vault ${A.name}` }, [r])
@@ -89,12 +97,16 @@ export function App({ app }: { app: keyof typeof APPS }) {
     <AnimatePresence mode="wait" initial={false}>
       <motion.div key={h} className="view" initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.22, ease: 'easeOut' }}>
         {boot ? <Screen title="Vault"><p className="empty">Opening your vault…</p></Screen>
-          : (r.role === 'Owner' || r.role === 'Family member') && !OPEN.includes(r.path) && !signedIn
+          : owner && !entry && !signedIn
             ? <Screen title="Sign in first" foot={<a className="btn" href="#/signup">Sign in or sign up</a>}><p>Sign in with your mobile number to see {r.title.toLowerCase()}.</p></Screen>
-            : r.el(param)}
+            : web && r.path === '/home' ? <OwnerHome /> : r.el(param)}
       </motion.div>
     </AnimatePresence>
   )
+  // The menu and header stay still while the page inside them changes.
+  const page = !web || !owner ? view
+    : boot || entry || !signedIn ? <W.Shell><W.SignInFrame kind="owner">{view}</W.SignInFrame></W.Shell>
+    : <OwnerDash path={r.path}>{view}</OwnerDash>
   return (
     <MotionConfig reducedMotion="user">
       <div className={screens ? 'stage' : 'stage bare'}>
@@ -118,7 +130,7 @@ export function App({ app }: { app: keyof typeof APPS }) {
           <a className="navnote other" href={A.other + '?screens'}>{A.otherName}</a>
         </nav></>}
         <div className="floor">
-          {web ? <div className="desk">{view}</div> : (
+          {web ? <div className="desk">{page}</div> : (
             <div className="phone">
               {r.role === 'Borrower' && r.path !== '/b/message' && <div className="urlbar"><Icon n="lock" size={14} />{location.host}</div>}
               <div className="views">{view}</div>

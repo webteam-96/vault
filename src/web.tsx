@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { day, fmt } from './store'
+import { day, fmt, useStore } from './store'
 import * as api from './api'
 import { Face, PhotoField } from './photo'
 import { DarkSwitch, Field, Icon, Otp, Seal } from './ui'
@@ -8,6 +8,8 @@ const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
 type Me = { phone: string; name: string | null; photo: string | null; isReviewer: boolean; partnerFirm: string | null }
 // Who is signed in, shared by the two dashboards so a number that signs in on the wrong page lands on its own.
 let current: Me | undefined
+/** An owner is signing in or signed in, so no staff member is. */
+export const forgetStaff = () => { current = undefined }
 const useMe = (page: 'review' | 'partner') => {
   const [me, set] = useState(current)
   const setMe = (m?: Me) => {
@@ -20,30 +22,40 @@ const useMe = (page: 'review' | 'partner') => {
 
 // Staff sign in with their mobile number, like everyone else. The server decides who is a reviewer.
 // ponytail: the staff session lives in memory only, so a reload signs the reviewer out.
-const PITCH = {
-  review: ['Every claim gets two careful reviews.', ['You see the claim and the certificate, never what is inside a vault.', 'Two different reviewers must approve.', 'Nothing is released until the waiting period the owner chose has passed.']],
-  partner: ['Know which of your clients are covered.', ['Each client chooses whether you can see them.', 'You see how many renewals are due, never the papers.', 'Inviting a client takes only their mobile number.']],
-} as const
+const LOGINS = [
+  ['owner', '#/signup', 'My vault', 'Everything your family will need, kept in one safe place.'],
+  ['partner', '#/partner', 'Partner', 'Know which of your clients are covered.'],
+  ['review', '#/review', 'Reviewer', 'Every claim gets two careful reviews.'],
+] as const
+type Login = (typeof LOGINS)[number][0]
 
-function StaffSignIn({ title, kind, onDone }: { title: string; kind: keyof typeof PITCH; onDone: (me: Me) => void }) {
+/** The sign-in page of the web application: one frame, three kinds of login. */
+export function SignInFrame({ kind, children }: { kind: Login; children: ReactNode }) {
+  return (
+    <div className="signin">
+      <aside className="pitch"><Seal size={72} /><p className="pitchline">{LOGINS.find(l => l[0] === kind)![3]}</p></aside>
+      <div className="staff">
+        <nav className="logins" aria-label="Choose your login">{LOGINS.map(([k, href, name]) => <a key={k} href={href} aria-current={k === kind ? 'page' : undefined}>{name}</a>)}</nav>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function StaffSignIn({ title, kind, onDone }: { title: string; kind: Login; onDone: (me: Me) => void }) {
   const [phone, setPhone] = useState('')
   const [devCode, setDevCode] = useState<string>()
   const [sent, setSent] = useState(false)
   const [err, setErr] = useState('')
   const [me, setMe] = useState<Me>()
+  const { drop } = useStore()
   const ask = async () => setDevCode((await api.requestCode(phone)).devCode)
   const send = async () => {
     setErr('')
     try { await ask(); setSent(true) } catch (e) { setErr((e as Error).message) }
   }
   return (
-    <div className="signin">
-    <aside className="pitch">
-      <Seal size={72} />
-      <p className="pitchline">{PITCH[kind][0]}</p>
-      <ul>{PITCH[kind][1].map(t => <li key={t}><Icon n="check" size={18} />{t}</li>)}</ul>
-    </aside>
-    <div className="staff">
+    <SignInFrame kind={kind}>
       <h1>{title}</h1>
       {!sent && <form className="stack" onSubmit={e => { e.preventDefault(); send() }}>
         <Field label="Your registered mobile number">
@@ -56,10 +68,8 @@ function StaffSignIn({ title, kind, onDone }: { title: string; kind: keyof typeo
       </form>}
       {sent && <Otp to={'+91 ' + phone} onResend={ask} hint={devCode && <>{api.NO_SMS} Your code is <b>{devCode}</b>.</>}
         copy={{ successText: 'Opening your dashboard…', footnote: 'Confirmed with a one-time code' }}
-        verify={async code => { await api.verifyCode(phone, code); setMe(await api.getMe()) }} onDone={() => me && onDone(me)} />}
-      <a className="textlink quiet" href={kind === 'review' ? '#/partner' : '#/review'}>{kind === 'review' ? 'From a partner firm? Sign in here' : 'A Vault reviewer? Sign in here'}</a>
-    </div>
-    </div>
+        verify={async code => { await api.verifyCode(phone, code); drop(); setMe(await api.getMe()) }} onDone={() => me && onDone(me)} />}
+    </SignInFrame>
   )
 }
 
@@ -141,7 +151,6 @@ function ClaimCard({ c, reload }: { c: api.ReviewClaim; reload: () => Promise<vo
             </div>
           </section>
           <section aria-label="Checks and approval">
-            <p className="privacy"><Icon n="lock" size={18} />You see the claim, never what is inside the vault.</p>
             <ul className="checks">
               {checks.map(([t, ok, sub]) => <li key={t} className={ok ? 'ok' : ''}><Icon n={ok ? 'check' : 'clock'} size={18} /><span><b>{t}</b><small>{sub}</small></span></li>)}
             </ul>
@@ -170,22 +179,21 @@ function ClaimCard({ c, reload }: { c: api.ReviewClaim; reload: () => Promise<vo
   )
 }
 
-function Shell({ title = 'Vault review', onOut, children }: { title?: string; me?: Me; onOut: () => void; children: ReactNode }) {
-  void onOut
+export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="web">
       <header className="webbar">
-        <span className="brandmark"><Seal size={36} /><b>{title}</b></span>
+        <span className="brandmark"><Seal size={36} /><b>Vault</b></span>
         <span><label className="themesw">Dark mode <DarkSwitch /></label></span>
       </header>
-      <main>{children}</main>
+      <div className="webmain">{children}</div>
     </div>
   )
 }
 
 // The signed-in layout: a side menu on the left, the page on the right.
-type Nav = [key: string, label: string, icon: string, count?: number]
-function Dash({ role, title, me, onOut, nav, tab, onTab, unread, children }: { role: string; title: string; me: Me; onOut: () => void; nav: Nav[]; tab: string; onTab: (t: string) => void; unread: number; children: ReactNode }) {
+export type Nav = [key: string, label: string, icon: string, count?: number]
+export function Dash({ role, title, me, onOut, nav, tab, onTab, unread, children }: { role: string; title: string; me: Pick<Me, 'phone' | 'name' | 'photo'>; onOut: () => void; nav: Nav[]; tab: string; onTab: (t: string) => void; unread: number; children: ReactNode }) {
   return (
     <div className="web dash">
       <aside className="side">
@@ -206,7 +214,7 @@ function Dash({ role, title, me, onOut, nav, tab, onTab, unread, children }: { r
             <span className="initials"><Face photo={me.photo} initials={initials(me.name ?? '') || me.phone.slice(-2)} /></span><span><b>{me.name || 'Add your name'}</b><small>{phone(me.phone)}</small></span>
           </button>
         </header>
-        <main>{children}</main>
+        {children}
       </div>
     </div>
   )
@@ -214,13 +222,13 @@ function Dash({ role, title, me, onOut, nav, tab, onTab, unread, children }: { r
 
 // Notifications are worked out from the lists already on screen; "read" is remembered on this device.
 // ponytail: the read list only grows; trim it if it ever matters.
-type Note = { id: string; icon: string; title: string; sub: string; go: () => void }
-function useRead() {
+export type Note = { id: string; icon: string; title: string; sub: string; go: () => void }
+export function useRead() {
   const [read, set] = useState<string[]>(() => JSON.parse(localStorage.getItem('vault-web-read') ?? '[]'))
   const mark = (ids: string[]) => { const n = [...new Set([...read, ...ids])]; localStorage.setItem('vault-web-read', JSON.stringify(n)); set(n) }
   return [read, mark] as const
 }
-function Notes({ notes, read, mark }: { notes: Note[]; read: string[]; mark: (ids: string[]) => void }) {
+export function Notes({ notes, read, mark }: { notes: Note[]; read: string[]; mark: (ids: string[]) => void }) {
   const unread = notes.filter(n => !read.includes(n.id))
   return <>
     <div className="pagehead"><div><h1>Notifications</h1><p className="hint">{unread.length ? `${unread.length} new` : 'You have read everything'}</p></div>
@@ -232,7 +240,6 @@ function Notes({ notes, read, mark }: { notes: Note[]; read: string[]; mark: (id
         </li>)}
       </ul>
     )}
-    <p className="hint">Notifications appear here when you open the dashboard. Vault does not send SMS or email yet.</p>
   </>
 }
 
@@ -245,7 +252,7 @@ function Profile({ me, role, onSaved, onOut }: { me: Me; role: string; onSaved: 
     try { await api.putName(name.trim()); onSaved({ ...me, name: name.trim() }); setMsg('Saved.') } catch (e) { setErr((e as Error).message) }
   }
   return <>
-    <div className="pagehead"><div><h1>Your profile</h1><p className="hint">How you appear in Vault</p></div></div>
+    <div className="pagehead"><div><h1>Your profile</h1></div></div>
     <div className="grid3">
       <section className="panel">
         <div className="whoami"><span className="grow"><b>{me.name || 'Add your name'}</b><small>{role}</small></span></div>
@@ -259,8 +266,8 @@ function Profile({ me, role, onSaved, onOut }: { me: Me; role: string; onSaved: 
       </section>
       <section className="panel">
         <h2>Sign-in details</h2>
-        <label className="field"><span>Mobile number</span><input disabled value={phone(me.phone)} /><small>This is how you sign in, so it cannot be changed here.</small></label>
-        <label className="field"><span>Role</span><input disabled value={role} /><small>Set by Vault. Ask Vault support to change it.</small></label>
+        <label className="field"><span>Mobile number</span><input disabled value={phone(me.phone)} /></label>
+        <label className="field"><span>Role</span><input disabled value={role} /></label>
         <button className="btn ghost small" onClick={onOut}><Icon n="signout" size={18} />Sign out</button>
       </section>
     </div>
@@ -269,7 +276,7 @@ function Profile({ me, role, onSaved, onOut }: { me: Me; role: string; onSaved: 
 
 const today = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
-function Kpi({ label, value, sub, icon, onClick }: { label: string; value: number; sub: string; icon: string; onClick: () => void }) {
+export function Kpi({ label, value, sub, icon, onClick }: { label: string; value: number | string; sub: string; icon: string; onClick: () => void }) {
   return <button className="kpi" onClick={onClick}><span className="kpiicon"><Icon n={icon} size={20} /></span><span>{label}</span><b>{value}</b><small>{sub}</small></button>
 }
 
@@ -301,7 +308,7 @@ export function Review() {
   const reload = async () => { try { setClaims(await api.getReviewClaims()); setErr('') } catch (e) { setErr((e as Error).message) } }
   useEffect(() => { if (me?.isReviewer) reload() }, [me])
   const out = async () => { await api.signOut(); setMe(undefined); setClaims(undefined); setOpenId(undefined); setTab('overview') }
-  if (!me) return <Shell onOut={out}><StaffSignIn title="Reviewer sign-in" kind="review" onDone={setMe} /></Shell>
+  if (!me) return <Shell><StaffSignIn title="Reviewer sign-in" kind="review" onDone={setMe} /></Shell>
   const all = claims ?? []
   const count = (st: string) => all.filter(c => c.stage === st).length
   const yours = all.filter(c => c.stage === 'review' && /^(Verify|Give)/.test(nextStep(c))) // only what this reviewer can do now
@@ -320,7 +327,7 @@ export function Review() {
   })
   const unread = notes.filter(n => !read.includes(n.id)).length
   const nav: Nav[] = [['overview', 'Overview', 'home'], ['claims', 'Claims', 'file', yours.length]]
-  const frame = (body: ReactNode) => <Dash role="Claim review" title="Claim review" unread={unread} me={me} onOut={out} nav={nav} tab={tab} onTab={go}>{body}<p role="alert" className="err">{err}</p></Dash>
+  const frame = (body: ReactNode) => <Dash role="Claim review" title="Claim review" unread={unread} me={me} onOut={out} nav={nav} tab={tab} onTab={go}><main>{body}<p role="alert" className="err">{err}</p></main></Dash>
   if (!me.isReviewer) return frame(<><h1>Claim review</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault reviewer.</b> Sign out and use your staff number.</span></p></>)
   if (tab === 'profile') return frame(<Profile me={me} role="Vault reviewer" onSaved={setMe} onOut={out} />)
   if (!claims) return frame(<p className="empty">Loading claims…</p>)
@@ -411,9 +418,9 @@ function ClientEdit({ c, onBack, onSaved, onRemoved }: { c: Client; onBack: () =
       <section className="panel">
         <h2>Client details</h2>
         <form className="stack" onSubmit={e => { e.preventDefault(); run(async () => { await api.editPartnerClient(c.id, name.trim(), num); await onSaved(); setMsg('Saved.') }) }}>
-          <label className="field"><span>Client name</span><input value={name} maxLength={60} onChange={e => { setName(e.target.value); setMsg('') }} /><small>Your firm's own label. The client does not see it.</small></label>
+          <label className="field"><span>Client name</span><input value={name} maxLength={60} onChange={e => { setName(e.target.value); setMsg('') }} /></label>
           <label className="field"><span>Mobile number</span><input value={num} inputMode="numeric" maxLength={10} required onChange={e => { setNum(e.target.value.replace(/\D/g, '')); setMsg('') }} />
-            <small>{num !== c.phone ? 'A new number starts again as "Invited". That person must allow your firm in the Vault app.' : 'The number this client uses for Vault.'}</small></label>
+            {num !== c.phone && <small>A new number starts again as "Invited".</small>}</label>
           <button className="btn">Save changes</button>
           <p role="status" className="hint">{msg}</p>
           <p role="alert" className="err">{err}</p>
@@ -421,7 +428,7 @@ function ClientEdit({ c, onBack, onSaved, onRemoved }: { c: Client; onBack: () =
       </section>
       <section className="panel">
         <h2>Remove this client</h2>
-        <p className="hint">Your firm stops seeing this client's renewals. Nothing in their vault changes, and you can invite the number again later.</p>
+        <p className="hint">Nothing in the client's vault changes.</p>
         {sure ? <div className="pair"><button className="btn danger small" onClick={() => run(async () => { await api.removePartnerClient(c.id); await onRemoved() })}>Yes, remove</button><button className="btn ghost small" onClick={() => setSure(false)}>Keep client</button></div>
           : <button className="btn ghost small" onClick={() => setSure(true)}><Icon n="trash" size={18} />Remove client</button>}
       </section>
@@ -443,7 +450,7 @@ export function Partner() {
   const reload = async () => { try { setData(await api.getPartnerClients()); setErr('') } catch (e) { setErr((e as Error).message) } }
   useEffect(() => { if (me?.partnerFirm) reload() }, [me])
   const out = async () => { await api.signOut(); setMe(undefined); setData(undefined); setMsg(''); setTab('overview') }
-  if (!me) return <Shell title="Vault for partners" onOut={out}><StaffSignIn title="Partner sign-in" kind="partner" onDone={setMe} /></Shell>
+  if (!me) return <Shell><StaffSignIn title="Partner sign-in" kind="partner" onDone={setMe} /></Shell>
   const invite = async (text: string) => {
     setErr(''); setMsg('')
     const phones = text.split(/[\s,;]+/).filter(Boolean)
@@ -466,7 +473,7 @@ export function Partner() {
   ]
   const unread = notes.filter(n => !read.includes(n.id)).length
   const nav: Nav[] = [['overview', 'Overview', 'home'], ['clients', 'Clients', 'family', clients.length], ['invite', 'Invite', 'plus']]
-  const frame = (body: ReactNode) => <Dash role="For partners" title={me.partnerFirm ?? 'Vault for partners'} unread={unread} me={me} onOut={out} nav={nav} tab={tab} onTab={t => go(t)}>{body}</Dash>
+  const frame = (body: ReactNode) => <Dash role="For partners" title={me.partnerFirm ?? 'Vault for partners'} unread={unread} me={me} onOut={out} nav={nav} tab={tab} onTab={t => go(t)}><main>{body}</main></Dash>
   if (!me.partnerFirm) return frame(<><h1>Partner dashboard</h1><p className="banner bad"><Icon n="alert" /><span><b>This number is not a Vault partner.</b> Sign out and use your firm's registered number.</span></p></>)
   if (tab === 'profile') return frame(<Profile me={me} role={me.partnerFirm} onSaved={setMe} onOut={out} />)
   if (tab === 'notes') return frame(<Notes notes={notes} read={read} mark={mark} />)
@@ -480,7 +487,6 @@ export function Partner() {
       setCopied(c.id)
     } catch { setErr('The reminder could not be copied. Allow copying in your browser and try again.') }
   }
-  const privacy = <p className="privacy"><Icon n="lock" size={18} />You see who has allowed you and how many renewals are due, never what is inside a vault.</p>
 
   if (tab === 'invite') return frame(<>
     <div className="pagehead"><div><h1>Invite clients</h1><p className="hint">{me.partnerFirm}</p></div></div>
@@ -495,15 +501,6 @@ export function Partner() {
           <p role="status" className="hint">{msg}</p>
           <p role="alert" className="err">{err}</p>
         </form>
-      </section>
-      <section className="panel">
-        <h2>What happens next</h2>
-        <ol className="steps">
-          <li><b>You add the numbers.</b> Each client appears on your list as "Invited".</li>
-          <li><b>You tell the client.</b> Vault does not send messages yet, so ask each client to open the Vault app.</li>
-          <li><b>The client chooses.</b> They see your request in the app and allow or decline it.</li>
-          <li><b>They become "Active".</b> From then on you see how many renewals are due, never the papers.</li>
-        </ol>
       </section>
     </div>
   </>)
@@ -533,14 +530,12 @@ export function Partner() {
       <section className="panel">
         <h2>Waiting for an answer</h2>
         {late.length ? <>
-          <p className="hint">Vault does not send messages yet. Copy a reminder and send it yourself.</p>
           <ul className="todo">{late.slice(0, 4).map(c => <li key={c.id}>{who(c, 'Invited ' + ago(c.invitedAt))}<button className="btn ghost small" aria-label={'Copy a reminder for ' + label(c)} onClick={() => remind(c)}>{copied === c.id ? 'Copied' : 'Copy reminder'}</button></li>)}</ul>
           {late.length > 4 && <button className="textlink" onClick={() => go('clients', 'invited')}>See all {late.length}</button>}
         </> : <p className="hint">Everyone you invited has allowed your firm.</p>}
       </section>
     </div>}
     <p className="sr" role="status">{copied ? 'Reminder copied.' : ''}</p>
-    {privacy}
     <p role="alert" className="err">{err}</p>
   </>)
 
@@ -570,7 +565,6 @@ export function Partner() {
         </table>
       </div>
     )}
-    {privacy}
     <p role="alert" className="err">{err}</p>
   </>)
 }

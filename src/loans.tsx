@@ -3,8 +3,9 @@ import { fmt, go, rupee, TODAY, useStore, type State } from './store'
 import { Field, Icon, Otp, Screen, Status, Tick } from './ui'
 import * as api from './api'
 
-const sum = (s: State, d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed' && !l.repaid).reduce((a, l) => a + l.amount, 0)
-const linkUrl = (link: string) => `${location.origin}${location.pathname}#/b/confirm/${link}`
+/** What is still open, lent or borrowed. Disputed and repaid loans do not count. */
+export const owed = (s: State, d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed' && !l.repaid).reduce((a, l) => a + l.amount, 0)
+const linkUrl = (link: string) => `${location.origin}${location.pathname.replace(/web(\.html)?$/, '')}#/b/confirm/${link}`
 
 export function Loans() {
   const { s, refresh } = useStore()
@@ -12,10 +13,9 @@ export function Loans() {
   return (
     <Screen title="Loan tracker" tabs foot={<a className="btn" href="#/loan-new">Record a loan</a>}>
       <div className="ledger">
-        <span><small>You have lent</small><b>{rupee(sum(s, 'lent'))}</b></span>
-        <span><small>You owe</small><b>{rupee(sum(s, 'borrowed'))}</b></span>
+        <span><small>You have lent</small><b>{rupee(owed(s, 'lent'))}</b></span>
+        <span><small>You owe</small><b>{rupee(owed(s, 'borrowed'))}</b></span>
       </div>
-      <p className="hint">Disputed and repaid loans are not counted in these totals.</p>
       {s.loans.length === 0 ? <p className="empty">No loans yet. Record one and send the link. The other person confirms it from their own phone.</p> : (
         <div className="tray">
           {s.loans.map(l => (
@@ -53,11 +53,11 @@ export function LoanNew() {
           <label><input type="radio" name="dir" value="borrowed" />I borrowed</label>
         </div>
         <Field label="Person"><input name="person" required maxLength={80} autoComplete="off" /></Field>
-        <Field label="Their mobile number" hint="The code that confirms the loan goes to this number."><input name="phone" type="tel" inputMode="numeric" required pattern="[6-9][0-9]{9}" maxLength={10} title="A 10-digit Indian mobile number" /></Field>
+        <Field label="Their mobile number"><input name="phone" type="tel" inputMode="numeric" required pattern="[6-9][0-9]{9}" maxLength={10} title="A 10-digit Indian mobile number" /></Field>
         <Field label="Amount (₹)"><input name="amount" type="number" inputMode="numeric" required min={1} max={1000000000} step={1} /></Field>
         <Field label="Date"><input name="date" type="date" required max={TODAY} defaultValue={TODAY} /></Field>
         <Field label="Note"><textarea name="note" rows={2} maxLength={500} /></Field>
-        <Field label="Your name" hint="Shown to them, so they know who is asking."><input name="yourName" required maxLength={80} autoComplete="name" defaultValue={(() => { try { return localStorage.getItem('vault-your-name') ?? '' } catch { return '' } })()} /></Field>
+        <Field label="Your name"><input name="yourName" required maxLength={80} autoComplete="name" defaultValue={(() => { try { return localStorage.getItem('vault-your-name') ?? '' } catch { return '' } })()} /></Field>
       </form>
     </Screen>
   )
@@ -73,7 +73,7 @@ export function LoanSent() {
     <Screen tone="center" foot={<a className="btn" href="#/loans">Back to loans</a>}>
       <span className="waiting-dot" aria-hidden="true"><Icon n="clock" size={36} /></span>
       <h1>Send this link to {l.person}</h1>
-      <p>Vault does not send messages yet. Copy the link and send it yourself. This loan of <b>{rupee(l.amount)}</b> shows as waiting until they confirm it.</p>
+      <p>Your loan of <b>{rupee(l.amount)}</b> is waiting for their answer.</p>
       <input className="linkbox" readOnly aria-label="Confirmation link" value={url} onFocus={e => e.target.select()} />
       <button className="btn ghost" onClick={() => navigator.clipboard.writeText(url).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : 'Copy the link'}</button>
       <p className="hint">Copy it now: this link is shown only once.</p>
@@ -111,14 +111,13 @@ export function LoanDetail({ id }: { id: string }) {
       {l.dispute && <p className="banner bad"><Icon n="alert" /><span><b>{l.person} says:</b> {l.dispute}</span></p>}
       <h2>History</h2>
       <ol className="history">{l.history.map(([what, when], i) => <li key={i}><b>{what}</b><time>{fmt(when)}</time></li>)}</ol>
-      <Field label="Repayment reminder" hint={l.reminder ? `Shown under Reminders for ${fmt(l.reminder)}.` : 'Pick a date and it appears under Reminders.'}>
+      <Field label="Repayment reminder">
         <input type="date" min={TODAY} value={l.reminder ?? ''} onChange={async e => {
           setErr('')
           try { await api.setLoanReminder(l.id, e.target.value || null); await refresh() } catch (x) { setErr((x as Error).message) }
         }} />
       </Field>
       <p role="alert" className="err">{err}</p>
-      <p className="hint">Signing with Aadhaar eSign is not available yet.</p>
     </Screen>
   )
 }

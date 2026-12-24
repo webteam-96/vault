@@ -65,7 +65,7 @@ export function SignUp() {
     finally { setBusy(false) }
   }
   return (
-    <Screen title="Sign up" back="/welcome">
+    <Screen title="Sign in or sign up" back="/welcome">
       {!sent && <form className="stack" onSubmit={e => { e.preventDefault(); send() }}>
         <Field label="Your mobile number">
           <span className="prefixed"><b>+91</b>
@@ -78,7 +78,13 @@ export function SignUp() {
       </form>}
       {sent && (
         <Otp to={'+91 ' + phone} onResend={ask}
-          verify={async code => setKnown((await verifyCode(phone, code)).hasKeys)} onDone={() => go(known ? '/unlock' : '/secure')}
+          verify={async code => {
+            const { hasKeys } = await verifyCode(phone, code)
+            // The sample account is made on first use, so its number and password work on a new browser too.
+            const sample = !hasKeys && phone === DEMO_PHONE && (import.meta.env.DEV || DEMO)
+            if (sample) await openDemo()
+            setKnown(hasKeys || sample)
+          }} onDone={() => go(known ? '/unlock' : '/secure')}
           hint={devCode && <>{NO_SMS} Your code is <b>{devCode}</b>.</>} />
       )}
     </Screen>
@@ -114,14 +120,14 @@ export function Secure() {
   return (
     <Screen title="Set password and recovery key" back="/signup"
       foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={pw.length < 8 || !noted || busy} onClick={finish}>{busy ? 'Locking your vault…' : 'Open my vault'}</button></>}>
-      <Field label="Create a password" hint={pw ? strength : 'Only you know this. Vault cannot see it or reset it.'}>
+      <Field label="Create a password" hint={pw ? strength : 'Vault cannot reset this.'}>
         <span className="prefixed">
           <input type={show ? 'text' : 'password'} autoComplete="new-password" value={pw} onChange={e => setPw(e.target.value)} />
           <button type="button" className="inline" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button>
         </span>
       </Field>
       <h2>Your recovery key</h2>
-      <p>If you ever forget your password, this key is the only way back in. Write it on paper and keep it where you keep your important things.</p>
+      <p>This is the only way in if you forget your password. Write it on paper.</p>
       <div className="key" aria-label={'Recovery key ' + key.replaceAll('-', ' ')}>
         {key.split('-').map((k, i) => <motion.span key={i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + i * 0.08 }}>{k}</motion.span>)}
       </div>
@@ -151,7 +157,6 @@ export function Unlock() {
   return (
     <Screen title="Unlock your vault" back="/signup">
       <form className="stack" onSubmit={e => { e.preventDefault(); open() }}>
-        <p>Good to see you again. Only you can open your vault.</p>
         <Field label={using === 'password' ? 'Your password' : 'Your recovery key'} hint={using === 'recovery' ? 'The 24 characters you wrote down. Dashes and spaces do not matter.' : undefined}>
           <input key={using} autoFocus type={using === 'password' ? 'password' : 'text'} autoComplete={using === 'password' ? 'current-password' : 'off'} autoCapitalize="characters" required value={secret} onChange={e => setSecret(e.target.value)} />
         </Field>
@@ -190,7 +195,7 @@ export function Password() {
         <Field label={using === 'password' ? 'Current password' : 'Your recovery key'} hint={using === 'recovery' ? 'The 24 characters you wrote down. Dashes and spaces do not matter.' : undefined}>
           <input key={using} type={using === 'password' ? 'password' : 'text'} autoComplete={using === 'password' ? 'current-password' : 'off'} autoCapitalize="characters" required value={secret} onChange={e => setSecret(e.target.value)} />
         </Field>
-        <Field label="New password" hint={pw.length > 0 && pw.length < 8 ? 'Too short: use at least 8 characters' : 'At least 8 characters. Vault never sees it and cannot reset it.'}>
+        <Field label="New password" hint={pw.length > 0 && pw.length < 8 ? 'Too short: use at least 8 characters' : 'At least 8 characters'}>
           <input type="password" autoComplete="new-password" required minLength={8} value={pw} onChange={e => setPw(e.target.value)} />
         </Field>
         <p role="alert" className="err">{err}</p>
@@ -260,7 +265,7 @@ export function Account() {
         <span className="grow"><b>{s.name || 'Add your name'}</b>{s.phone && <small>+91 {s.phone}</small>}<small>{s.items.length} {s.items.length === 1 ? 'paper' : 'papers'}, {s.members.length} family {s.members.length === 1 ? 'member' : 'members'}</small></span>
       </div>
       <div className="tray">
-        <a className="row" href="#/profile"><i className="ico q1"><Icon n="family" size={20} /></i><span className="grow"><b>Edit your details</b><small>Your photo, and your name as family and borrowers see it</small></span><Icon n="next" /></a>
+        <a className="row" href="#/profile"><i className="ico q1"><Icon n="family" size={20} /></i><span className="grow"><b>Edit your details</b></span><Icon n="next" /></a>
         <a className="row" href="#/password"><i className="ico q1"><Icon n="lock" size={20} /></i><span className="grow"><b>Change password</b></span><Icon n="next" /></a>
         {s.partners.length > 0 && <a className="row" href="#/partners"><i className="ico q4"><Icon n="eye" size={20} /></i><span className="grow"><b>Partner firms</b></span><Icon n="next" /></a>}
         <label className="row"><i className="ico q4"><Icon n="eye" size={20} /></i><span className="grow"><b>Dark mode</b></span><DarkSwitch /></label>
@@ -283,8 +288,8 @@ export function Profile() {
         try { await putName(String(new FormData(e.currentTarget).get('name')).trim()); await refresh(); go('/account') } catch (x) { setErr((x as Error).message); setBusy(false) }
       }}>
         <PhotoField photo={s.photo} initials={initials(s.name)} onSaved={photo => up({ photo })} />
-        <Field label="Your name" hint="Shown to your family and to people you record a loan with."><input name="name" required maxLength={80} autoComplete="name" defaultValue={s.name ?? ''} /></Field>
-        <Field label="Mobile number" hint="This is how you sign in, so it cannot be changed here."><input value={'+91 ' + (s.phone ?? '')} readOnly disabled /></Field>
+        <Field label="Your name"><input name="name" required maxLength={80} autoComplete="name" defaultValue={s.name ?? ''} /></Field>
+        <Field label="Mobile number"><input value={'+91 ' + (s.phone ?? '')} readOnly disabled /></Field>
       </form>
     </Screen>
   )
@@ -299,7 +304,7 @@ export function Partners() {
   }
   return (
     <Screen title="Partner firms" back="/account">
-      <p>A firm you allow sees that you use Vault and how many of your reminders fall in the next 30 days. It never sees your items, your loans or any names.</p>
+      <p>A firm you allow sees how many of your reminders are due, never your papers.</p>
       {s.partners.length === 0 && <p className="empty">No firm has asked yet.</p>}
       {s.partners.map(p => (
         <section className="stack" key={p.id}>
@@ -356,7 +361,7 @@ export function Vault() {
           </button>
         ))}
       </div>
-      {items.length === 0 ? <p className="empty">{q.trim() ? `Nothing matches “${q.trim()}”. Search looks at names and types, and inside smart items only.` : `Your ${tab} vault is empty for now. Tap the plus button to add your first paper.`}</p> : (
+      {items.length === 0 ? <p className="empty">{q.trim() ? `Nothing matches “${q.trim()}”.` : 'Nothing here yet.'}</p> : (
         <div className="tray">
           {items.map(i => (
             <motion.a layout className="row" key={i.id} href={'#/item/' + i.id}
@@ -449,13 +454,13 @@ export function Add() {
   return (
     <Screen title="Add an item" back="/vault">
       <div className="tray">
-        <label className="row"><Icon n="camera" /><span className="grow"><b>Take a photo</b><small>Of a policy, a deed, a card or a bill</small></span><Icon n="next" />
+        <label className="row"><Icon n="camera" /><span className="grow"><b>Take a photo</b></span><Icon n="next" />
           <input type="file" className="sr" accept="image/*" capture="environment" onChange={pick('photo', '/photo')} />
         </label>
-        <label className="row"><Icon n="upload" /><span className="grow"><b>Upload a file</b><small>A PDF or a picture from this phone, up to 8 MB</small></span><Icon n="next" />
+        <label className="row"><Icon n="upload" /><span className="grow"><b>Upload a file</b><small>PDF or picture, up to 8 MB</small></span><Icon n="next" />
           <input type="file" className="sr" accept="image/*,application/pdf" onChange={pick('file', '/details')} />
         </label>
-        <button className="row" onClick={() => { up({ draft: { kind: 'note' } }); go('/details') }}><Icon n="note" /><span className="grow"><b>Write a note</b><small>A locker number, a PIN hint, instructions</small></span><Icon n="next" /></button>
+        <button className="row" onClick={() => { up({ draft: { kind: 'note' } }); go('/details') }}><Icon n="note" /><span className="grow"><b>Write a note</b></span><Icon n="next" /></button>
       </div>
       <p role="alert" className="err">{err}</p>
     </Screen>
@@ -476,7 +481,7 @@ export function Photo() {
         <button className="btn light" onClick={() => go('/details')}>Use this photo</button>
       </div>}>
       <div className="finder">{url && <img src={url} alt="The photo you just took" />}</div>
-      <p>Can you read every word? Make sure all four corners are in the picture.</p>
+      <p>Can you read every word?</p>
     </Screen>
   )
 }
@@ -515,12 +520,11 @@ export function Details() {
   return (
     <Screen title={d.editing ? 'Edit details' : 'Check the details'} back={d.editing ? '/item/' + d.editId : '/add'} foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={busy || !title.trim() || (kind === 'note' && !note.trim())} onClick={next}>{busy ? 'Saving…' : d.editing ? 'Save' : 'Continue'}</button></>}>
       {kind !== 'note' && !d.editing && <div className="preview">{url ? <img src={url} alt="" /> : <Doc big />}</div>}
-      <p>{kind === 'note' ? 'Write what your family will need to know.' : 'A few details now will save you a search later.'}</p>
       <Field label={kind === 'note' ? 'Title' : 'Name'}><input value={title} onChange={e => setTitle(e.target.value)} maxLength={80} autoComplete="off" /></Field>
       {kind !== 'note' && <>
         <Field label="Type"><select value={type} onChange={e => setType(e.target.value)}>{TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>
-        <Field label="Renewal or due date" hint="Leave empty if it never renews."><input type="date" min={TODAY} value={date} onChange={e => setDate(e.target.value)} /></Field>
-        <Field label="Amount (₹)" hint="A premium, a rent or a value, if it helps."><input type="number" inputMode="numeric" min={0} value={amount} onChange={e => setAmount(e.target.value)} /></Field>
+        <Field label="Renewal or due date"><input type="date" min={TODAY} value={date} onChange={e => setDate(e.target.value)} /></Field>
+        <Field label="Amount (₹)"><input type="number" inputMode="numeric" min={0} value={amount} onChange={e => setAmount(e.target.value)} /></Field>
       </>}
       <Field label={kind === 'note' ? 'Note' : 'Notes'}><textarea rows={kind === 'note' ? 6 : 3} value={note} onChange={e => setNote(e.target.value)} maxLength={2000} /></Field>
       <fieldset><legend>Keep it under</legend>
@@ -607,8 +611,8 @@ export function SealChoice() {
     <Screen title="Seal it or keep it smart" back="/who"
       foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={busy} onClick={save}>{busy ? (sealed ? 'Sealing…' : 'Saving…') : sealed ? 'Seal it' : 'Keep it smart'}</button></>}>
       <fieldset className="opts"><legend className="sr">How Vault keeps this item</legend>
-        <label className="opt"><input type="radio" name="seal" checked={sealed} onChange={() => setSealed(true)} /><Seal size={36} /><span><b>Seal it</b><small>Locked on this phone before it leaves. No one at Vault can open it. No reminders, and search cannot look inside.</small></span></label>
-        <label className="opt"><input type="radio" name="seal" checked={!sealed} onChange={() => setSealed(false)} /><Icon n="eye" size={32} /><span><b>Keep it smart</b><small>The app can read it, so it can remind you before a renewal and find it when you search.</small></span></label>
+        <label className="opt"><input type="radio" name="seal" checked={sealed} onChange={() => setSealed(true)} /><Seal size={36} /><span><b>Seal it</b><small>No one at Vault can open it. No reminders.</small></span></label>
+        <label className="opt"><input type="radio" name="seal" checked={!sealed} onChange={() => setSealed(false)} /><Icon n="eye" size={32} /><span><b>Keep it smart</b><small>Vault can read it, to remind you and to search.</small></span></label>
       </fieldset>
       {sealed && d.reminder && <p className="banner"><Icon n="bell" /><span>Sealing turns off the renewal reminder for {fmt(d.reminder)}, because the app cannot read a sealed item.</span></p>}
     </Screen>

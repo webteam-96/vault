@@ -41,7 +41,6 @@ export function PhotoField({ photo, initials, onSaved }: { photo?: string | null
           </label>
           {photo && <button type="button" className="btn ghost small" disabled={busy} onClick={() => put(async () => null)}>Remove</button>}
         </div>
-        <small>Only you see this photo in Vault.</small>
         <p role="alert" className="err">{err}</p>
       </div>
     </div>

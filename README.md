@@ -8,7 +8,7 @@ which family member sees each one: now, or only after the owner's death.
 | App | Link (on this computer) | Who uses it |
 |---|---|---|
 | Mobile app | http://localhost:5179/ | Owner, family member, borrower |
-| Web application | http://localhost:5179/web.html | Vault reviewer, partner (CA firm) |
+| Web application | http://localhost:5179/web.html | Vault owner and family, partner (CA firm), Vault reviewer |
 
 Both talk to one **API** (the server, http://localhost:5052), which stores the data.
 

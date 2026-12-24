@@ -69,3 +69,5 @@
 - Web: `npm install`, `npm run dev` (proxies /api to the API). Tests: `npm test`. Build: `npm run build`.
 - Sample names for staff logins (2026-12-24): 9000000001 Asha Patil, 9000000002 Rahul Verma, 9000000011 Nitin Mehta. Checked in Chrome and on the .NET server (old and empty database).
 - 2026-12-24: Profile photo done (web and server). Fixed: adding a paper opened the name page; mobile choice switches were squashed. Checked in Chrome and on a copy of the old server database; not on a real phone.
+- [x] Web application: owner login with the full mobile process (papers, loans, family, reminders, shared with me). Verified in Chrome
+  at 1440x900 and 390x700: sign in, add and delete a sealed paper, record and delete a loan, switch to partner and back, sign out.

@@ -665,7 +665,7 @@ tbody tr:hover { background: var(--steel-100); }
 .todo .grow { display: grid; min-width: 0; flex: 1; }
 .todo small { color: var(--muted); }
 .todo .btn.small { min-height: 38px; }
-.web .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.web .seg:has(button) { display: flex; flex-wrap: wrap; gap: 6px; }
 .seg button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--steel-300); font: inherit; font-size: 14.5px; font-weight: 500; cursor: pointer; }
 .seg button em { font-style: normal; color: var(--muted); }
 .seg button[aria-pressed='true'] { background: var(--fill); color: var(--on); box-shadow: none; }
@@ -811,3 +811,74 @@ td .btn.small { margin: 0; min-height: 36px; }
 .photobtns { display: flex; flex-wrap: wrap; gap: 8px; }
 .photobtns .btn { position: relative; display: inline-flex; align-items: center; gap: 8px; width: auto; margin: 0; }
 .photobtns .btn:focus-within { outline: 3px solid var(--brass); outline-offset: 2px; }
+
+/* Web application, sign-in: one page, three kinds of login. */
+.web main, .webmain { display: grid; gap: 18px; }
+.webmain { max-width: 1180px; margin: 0 auto; padding: 24px 32px 40px; }
+.logins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--steel-200); }
+.logins a { display: grid; place-items: center; min-height: 44px; border-radius: 10px; font-weight: 500; text-decoration: none; }
+.logins a[aria-current] { background: var(--paper); font-weight: 600; box-shadow: 0 0 0 1px var(--steel-300); }
+.signin .screen { height: auto; background: none; }
+.signin .bar { padding: 0 0 12px; min-height: 0; }
+.signin .body { padding: 0; margin: 0; overflow: visible; }
+.signin .foot { padding: 16px 0 0; }
+.signin .bar a[href='#/welcome'] { display: none; }
+
+/* Web application, owner: the mobile app's screens laid out for a wide page. */
+.dash .view { min-height: 0; }
+.dash .screen { position: relative; height: auto; background: none; }
+.dash .screen .tabbar { display: none; }
+.dash .bar { min-height: 0; padding: 24px 32px 0; gap: 8px; }
+.dash .screen .bar h1 { font-size: 34px; }
+.dash .screen .body { overflow: visible; padding: 20px 32px 24px; }
+.dash .foot { align-items: flex-start; padding: 0 32px 48px; }
+.dash .foot .btn { width: auto; min-width: 200px; }
+.dash .foot .err:empty, .dash .body .err:empty { display: none; }
+.dash .foot .textlink { align-self: flex-start; }
+.dash .body > .btn, .dash .body > .stack > .btn { width: auto; min-width: 200px; justify-self: start; }
+/* Lists become cards side by side; their main button sits beside the title. */
+.dash .screen:has(.tabbar) > .foot { position: absolute; top: 20px; right: 32px; padding: 0; }
+.dash .screen:has(.tabbar) .tray:not(.row) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; overflow: visible; background: none; box-shadow: none; border-radius: 0; }
+.dash .screen:has(.tabbar) .tray > .row { min-height: 76px; border: 0; border-radius: 18px; background: var(--paper); box-shadow: var(--lift); }
+.dash a.row:hover, .dash button.row:hover, .dash label.row:hover { box-shadow: var(--lift), inset 0 0 0 1.5px var(--bronze); }
+.dash .tabs { justify-self: start; min-width: 320px; }
+.dash .body > input.search { max-width: 420px; }
+/* Forms and details use two columns. */
+.dash .body > form.stack, .dash .screen:not(:has(.tabbar)) .body { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.dash .screen:not(:has(.tabbar)) .body > *, .dash .body > form.stack > * { grid-column: 1 / -1; }
+.dash .screen .body > .field:not(:has(textarea)), .dash .screen .body > form.stack > .field:not(:has(textarea)) { grid-column: auto; }
+.dash .opts { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.dash .opts legend { grid-column: 1 / -1; }
+.dash .drop { width: 100%; }
+/* A paper: its picture on the left, everything about it on the right. */
+.dash .body:has(> .photo) { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) !important; grid-template-rows: repeat(3, auto) 1fr; column-gap: 32px; }
+.dash .body > .photo { grid-column: 1 !important; grid-row: 1 / span 4; border-radius: 14px; max-width: 460px; }
+.dash .body:has(> .photo) > :not(.photo) { grid-column: 2; }
+.dash .center .body { justify-items: center; }
+.dash .center .foot { align-items: center; }
+.dash .center .facts { width: min(100%, 560px); justify-self: center; }
+.dash button.banner { width: 100%; border: 0; color: inherit; text-align: left; }
+.dash button.banner.bad { color: var(--bad); }
+.dash .panel .headrow { margin: 0; }
+.todo li > a { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-decoration: none; }
+.todo li > a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.pagehead .pair .btn.small { min-height: 44px; }
+@media (max-width: 760px) {
+  .webmain { padding: 16px; }
+  .dash .bar { padding: 18px 16px 0; }
+  .dash .screen .bar h1 { font-size: 28px; }
+  .dash .screen .body { padding: 16px; }
+  .dash .foot { padding: 0 16px 32px; }
+  .dash .foot > .btn { width: 100%; }
+  .dash .screen:has(.tabbar) > .foot { position: static; order: 1; padding: 14px 16px 0; }
+  .dash .screen:has(.tabbar) .body { order: 2; }
+  .dash .body > form.stack, .dash .screen:not(:has(.tabbar)) .body, .dash .body:has(> .photo) { grid-template-columns: minmax(0, 1fr) !important; }
+  .dash .body > .photo { grid-row: auto; }
+  .dash .body:has(> .photo) > :not(.photo) { grid-column: 1; }
+  .kpi b { overflow-wrap: anywhere; }
+}
+.dash .seg:has(input) { max-width: 420px; }
+.dash .bar .iconbtn { margin-left: -14px; }
+@media (max-width: 760px) { .dash .foot .pair .btn { min-width: 0; padding: 8px 12px; } .dash .foot > .stack { width: 100%; } }
+.dash .center .body > .btn { justify-self: center; }
+.dash .center .linkbox { width: min(100%, 560px); }

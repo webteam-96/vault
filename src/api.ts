@@ -71,6 +71,7 @@ export const requestCode = (phone: string) => call<{ devCode?: string }>('POST',
 export const verifyCode = async (phone: string, code: string) => {
   const d = await call<{ token: string; isNew: boolean; hasKeys: boolean }>('POST', '/auth/verify', { phone, code })
   token = d.token
+  keys = undefined // they belonged to whoever was signed in before
   return d
 }
 export const putKeys = (bundle: KeyBundle) => call<void>('PUT', '/me/keys', bundle)

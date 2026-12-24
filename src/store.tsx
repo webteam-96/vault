@@ -76,6 +76,8 @@ type Store = {
   /** Loads everything for the signed-in person. Call after signing in and after every change. */
   refresh: (newId?: string) => Promise<void>
   leave: () => Promise<void>
+  /** Empties this page without signing out: someone else (staff) has signed in on it. */
+  drop: () => void
 }
 const Ctx = createContext<Store | null>(null)
 
@@ -88,12 +90,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setS(st => ({ ...st, ...vault, loans: rawLoans.map(toLoan), release, alert, family, partners, name: me.name ?? undefined, photo: me.photo, phone: me.phone, newId, draft: {} }))
     setSignedIn(true)
   }
-  const leave = async () => {
-    await signOut()
-    setSignedIn(false)
-    setS(empty())
-  }
-  return <Ctx.Provider value={{ s, up, signedIn, refresh, leave }}>{children}</Ctx.Provider>
+  const drop = () => { setSignedIn(false); setS(empty()) }
+  const leave = async () => { await signOut(); drop() }
+  return <Ctx.Provider value={{ s, up, signedIn, refresh, leave, drop }}>{children}</Ctx.Provider>
 }
 export const useStore = () => useContext(Ctx)!
 
