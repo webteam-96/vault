@@ -9,8 +9,13 @@ const linkUrl = (link: string) => `${location.origin}${location.pathname.replace
 const message = (l: State['loans'][number]) =>
   `I have recorded on Vault that ${l.dir === 'lent' ? `I lent you ${rupee(l.amount)}` : `I borrowed ${rupee(l.amount)} from you`} on ${fmt(l.date)}. Please check it and confirm:`
 
+const LOAN_STATUS = { waiting: 'Waiting', confirmed: 'Confirmed', disputed: 'Disputed', repaid: 'Repaid' }
+const statusOf = (l: State['loans'][number]) => (l.repaid ? 'repaid' : l.status)
+
 export function Loans() {
-  const { s, refresh } = useStore()
+  const { s, up, refresh } = useStore()
+  const ofType = s.loans.filter(l => !s.loanDir || l.dir === s.loanDir)
+  const shown = ofType.filter(l => !s.loanStatus || statusOf(l) === s.loanStatus)
   useEffect(() => { refresh().catch(() => {}) }, []) // the other person may have answered since this was last loaded
   return (
     <Screen title="Loan tracker" tabs foot={<a className="btn" href="#/loan-new">Record a loan</a>}>
@@ -18,16 +23,26 @@ export function Loans() {
         <span><small>You have lent</small><b>{rupee(owed(s, 'lent'))}</b></span>
         <span><small>You owe</small><b>{rupee(owed(s, 'borrowed'))}</b></span>
       </div>
-      {s.loans.length === 0 ? <p className="empty">No loans yet. Record one and send the link. The other person confirms it from their own phone.</p> : (
-        <div className="tray">
-          {s.loans.map(l => (
+      {s.loans.length === 0 ? <p className="empty">No loans yet. Record one and send the link. The other person confirms it from their own phone.</p> : <>
+        <div className="pair filters">
+          <select aria-label="Show lent or borrowed" value={s.loanDir ?? ''} onChange={e => up({ loanDir: e.target.value })}>
+            <option value="">All loans</option><option value="lent">You lent</option><option value="borrowed">You borrowed</option>
+          </select>
+          <select aria-label="Show one status" value={s.loanStatus ?? ''} onChange={e => up({ loanStatus: e.target.value })}>
+            <option value="">Any status</option>
+            {Object.entries(LOAN_STATUS).map(([k, name]) => <option key={k} value={k}>{name} ({ofType.filter(l => statusOf(l) === k).length})</option>)}
+          </select>
+        </div>
+        {shown.length === 0 && <div className="empty"><p>No loans match this filter.</p><button className="textlink" onClick={() => up({ loanDir: '', loanStatus: '' })}>Show all loans</button></div>}
+        <div className="tray" hidden={shown.length === 0}>
+          {shown.map(l => (
             <a className="row" key={l.id} href={'#/loan/' + l.id}>
               <span className="grow"><b>{l.person}</b><small>{l.dir === 'lent' ? 'You lent' : 'You borrowed'} on {fmt(l.date)}</small></span>
               <span className="end"><b className="amt">{rupee(l.amount)}</b>{l.repaid ? <span className="pill confirmed">Repaid</span> : <Status v={l.status} />}</span>
             </a>
           ))}
         </div>
-      )}
+      </>}
     </Screen>
   )
 }
@@ -46,7 +61,7 @@ export function LoanNew() {
           const { id, link } = await api.recordLoan({ dir: f.dir, person: f.person, phone: f.phone, amount: Number(f.amount), date: f.date, note: f.note, yourName: f.yourName })
           try { localStorage.setItem('vault-your-name', f.yourName) } catch { /* private mode: ask again next time */ }
           await refresh()
-          up({ lastLoan: id, lastLink: link })
+          up({ lastLoan: id, lastLink: link, loanDir: '', loanStatus: '' }) // so the new loan is in the list
           go('/loan-sent')
         } catch (x) { setErr((x as Error).message); setBusy(false) }
       }}>

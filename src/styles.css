@@ -842,6 +842,9 @@ td .btn.small { margin: 0; min-height: 36px; }
 .dash .screen:has(.tabbar) .tray > .row { min-height: 76px; border: 0; border-radius: 18px; background: var(--paper); box-shadow: var(--lift); }
 .dash a.row:hover, .dash button.row:hover, .dash label.row:hover { box-shadow: var(--lift), inset 0 0 0 1.5px var(--bronze); }
 .dash .tabs { justify-self: start; min-width: 320px; }
+.filters { flex-shrink: 0; }
+.filters select { min-height: 46px; padding-block: 8px; }
+.dash .filters { max-width: 420px; }
 .dash .body > input.search { max-width: 420px; }
 /* Forms and details use two columns. */
 .dash .body > form.stack, .dash .screen:not(:has(.tabbar)) .body { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }

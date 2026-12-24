@@ -42,6 +42,8 @@ export type State = {
   /** A death report being filled in, between its two screens. */
   report?: { memberId: string; date: string }
   draft: Draft; newId?: string; lastLoan: string
+  /** What the loan tracker shows; unset shows every loan. */
+  loanDir?: string; loanStatus?: string
   /** The confirmation link of the loan just recorded. The server shows it once. */
   lastLink?: string
 }

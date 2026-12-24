@@ -1,0 +1,1 @@
+import{B as e}from"./OtpVerification-8WL6lRTv.js";var t=(t,n,r,i={},a,o)=>s=>{let c={},l=e(c,t,n,r,i,a,!1,o)(s);return c.animation?.start(),l};export{t};
