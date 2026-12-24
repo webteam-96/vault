@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addDays, fmt, go, inDays, names, reminders, rupee, TODAY, useStore, whoText, type Item, type Who } from './store'
 import { mustAgree } from './family'
@@ -208,6 +208,39 @@ export function Password() {
   )
 }
 
+/** The newest papers as a slider: swipe the cards, or use the arrows. The last card opens the whole vault. */
+function Papers({ items }: { items: Item[] }) {
+  const rail = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState(0)
+  if (items.length === 0) return <div className="papers"><a className="paper1" href="#/add"><span><span><b>Your vault is empty</b><small>Start with the one paper your family would look for first.</small></span><Tile kind="file" /></span></a></div>
+  const newest = items.slice(0, 5)
+  const count = newest.length + (items.length > newest.length ? 1 : 0)
+  const step = () => { const [a, b] = rail.current!.children as unknown as HTMLElement[]; return b.offsetLeft - a.offsetLeft }
+  const onScroll = () => {
+    const r = rail.current!
+    if (count > 1) setAt(r.scrollLeft + r.clientWidth >= r.scrollWidth - 2 ? count - 1 : Math.round(r.scrollLeft / step()))
+  }
+  const slide = (to: number) => rail.current!.scrollTo({ left: to * step(), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  return (
+    <section className="papers" aria-label="Your newest papers">
+      <div className="rail" ref={rail} onScroll={onScroll}>
+        {newest.map(i => (
+          <a className="paper1" key={i.id} href={'#/item/' + i.id}>
+            <span><span><b>{i.title}</b><small>{i.type}</small></span><Tile kind={i.kind} sealed={i.sealed} /></span>
+            <span><span className={'badge ' + (i.sealed ? 'sealed' : 'smart')}><Icon n={i.sealed ? 'lock' : 'check'} size={14} />{i.sealed ? 'Sealed' : 'Saved'}</span>{i.reminder && <small>Renews {fmt(i.reminder)}</small>}</span>
+          </a>
+        ))}
+        {count > newest.length && <a className="paper1 all" href="#/vault"><b>See all {items.length} papers</b><Icon n="next" /></a>}
+      </div>
+      {count > 1 && <div className="railnav">
+        <button className="iconbtn" aria-label="Previous paper" disabled={at === 0} onClick={() => slide(at - 1)}><Icon n="back" size={20} /></button>
+        <span className="dots" aria-hidden="true">{Array.from({ length: count }, (_, i) => <i key={i} className={i === at ? 'on' : ''} />)}</span>
+        <button className="iconbtn" aria-label="Next paper" disabled={at === count - 1} onClick={() => slide(at + 1)}><Icon n="next" size={20} /></button>
+      </div>}
+    </section>
+  )
+}
+
 export function Home() {
   const { s, leave } = useStore()
   const sum = (d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed' && !l.repaid).reduce((a, l) => a + l.amount, 0)
@@ -225,15 +258,7 @@ export function Home() {
         </div>
         <a className="findbar" href="#/vault"><Icon n="search" size={20} />Search your vault</a>
       </div>
-      <div className="papers">
-        {s.items.length > 2 && <i />}{s.items.length > 1 && <i />}
-        {s.items.length === 0
-          ? <a className="paper1" href="#/add"><span><span><b>Your vault is empty</b><small>Start with the one paper your family would look for first.</small></span><Tile kind="file" /></span></a>
-          : <a className="paper1" href={'#/item/' + s.items[0].id}>
-              <span><span><b>{s.items[0].title}</b><small>{s.items[0].type}{s.items[0].reminder ? ', renews ' + fmt(s.items[0].reminder) : ''}</small></span><Tile kind={s.items[0].kind} sealed={s.items[0].sealed} /></span>
-              <span><span className={'badge ' + (s.items[0].sealed ? 'sealed' : 'smart')}><Icon n={s.items[0].sealed ? 'lock' : 'check'} size={14} />{s.items[0].sealed ? 'Sealed' : 'Saved'}</span><small>1 of {s.items.length}</small></span>
-            </a>}
-      </div>
+      <Papers items={s.items} />
       {s.alert && <a className="banner bad" href="#/alert"><Icon n="alert" /><span><b>Your death has been reported.</b> See who reported it and cancel it.</span></a>}
       {s.family.filter(mustAgree).map(f => <a className="banner bad" key={f.memberId} href="#/f/home"><Icon n="alert" /><span><b>{f.ownerName}'s death has been reported.</b> You are a trusted person. Open this to confirm it.</span></a>)}
       {s.family.length > 0 && <a className="banner" href="#/f/home"><Icon n="family" /><span><b>Shared with you.</b> See what {s.family.map(f => f.ownerName).join(' and ')} shared with you.</span></a>}

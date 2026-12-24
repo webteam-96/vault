@@ -457,11 +457,19 @@ h1 { font-size: 27px; }
 .tabbar .add { background: var(--btn); box-shadow: 0 10px 18px -8px #8f1c3c; }
 .tray, .facts { border-radius: 18px; }
 
-/* Wine: Home. The newest paper sits on a small stack that overlaps the header. */
-.papers { position: relative; flex-shrink: 0; margin-top: -108px; padding-top: 30px; }
-.papers > i { position: absolute; left: 0; right: 0; height: 70px; border-radius: 20px; background: var(--paper); }
-.papers > i:nth-child(1) { top: 0; scale: .88; opacity: .55; }
-.papers > i:nth-child(2) { top: 14px; scale: .94; opacity: .8; }
+/* Wine: Home. The newest papers slide sideways and overlap the header; the next one always shows at the edge. */
+.papers { flex-shrink: 0; margin-top: -92px; }
+.rail { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 86%; gap: 12px; margin: 0 -20px; padding: 0 20px 18px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; scrollbar-width: none; }
+.rail::-webkit-scrollbar { display: none; }
+.rail:has(> :only-child) { grid-auto-columns: 100%; }
+.rail > .paper1 { scroll-snap-align: start; align-content: space-between; min-height: 122px; }
+.rail > .all { grid-auto-flow: column; justify-content: space-between; align-content: center; align-items: center; color: var(--steel-700); }
+.railnav { display: flex; align-items: center; justify-content: center; gap: 6px; margin: -10px 0 -8px; color: var(--steel-700); }
+.railnav button { padding: 0; border: 0; background: none; cursor: pointer; }
+.railnav button:disabled { opacity: .3; cursor: default; }
+.dots { display: flex; gap: 6px; }
+.dots i { width: 7px; height: 7px; border-radius: 99px; background: var(--steel-300); transition: width .25s var(--out), background-color .25s; }
+.dots .on { width: 20px; background: var(--fill); }
 .paper1 { position: relative; display: grid; gap: 14px; padding: 16px; border-radius: 20px; background: var(--paper); box-shadow: var(--lift); text-decoration: none; }
 .paper1 b { display: block; font-size: 22px; line-height: 1.2; }
 .paper1 .badge { margin: 0; }
@@ -534,7 +542,6 @@ label.row { cursor: pointer; }
 @keyframes rise { from { opacity: 0; translate: 0 12px; } }
 @keyframes pop { from { opacity: 0; scale: .6; } 60% { scale: 1.08; } }
 @keyframes stamp { from { opacity: 0; scale: 1.7; rotate: -18deg; } 70% { scale: .94; } }
-@keyframes fan1 { from { top: 30px; scale: 1; opacity: 0; } }
 @keyframes hop { 40% { translate: 0 -5px; scale: 1.12; } }
 @keyframes grow { from { scale: 0 1; } }
 :root { --spring: cubic-bezier(.34, 1.56, .64, 1); --out: cubic-bezier(.22, 1, .36, 1); }
@@ -548,11 +555,9 @@ label.row { cursor: pointer; }
 :is(.view .row, .view .banner, .ledger > span, .stats div, .view .claim, .view .card, tbody tr, .pitch li):nth-child(6) { animation-delay: .25s; }
 :is(.view .row, .view .banner, .ledger > span, .stats div, .view .claim, .view .card, tbody tr, .pitch li):nth-child(n+7) { animation-delay: .3s; }
 
-/* Home: the greeting rises, then the stack of papers fans out from behind the top one. */
+/* Home: the greeting rises, then the papers. */
 .hero h1, .hero small, .pagehead h1, .pitchline { animation: rise .5s var(--out) both; }
 .paper1 { animation: rise .5s var(--out) .05s both; }
-.papers > i:nth-child(1) { animation: fan1 .6s var(--spring) .3s both; }
-.papers > i:nth-child(2) { animation: fan1 .6s var(--spring) .2s both; }
 
 /* Things you press give a little. */
 .row, .paper1, .card, .ledger > span, .tabbar a, .iconbtn, .chip { transition: scale .18s var(--spring), background-color .15s; }
