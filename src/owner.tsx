@@ -377,7 +377,7 @@ export function Vault() {
   const items = q.trim() ? s.items.filter(i => matches(i, q)) : s.items.filter(i => i.tab === tab)
   return (
     <Screen title="My vault" tabs>
-      {s.items.length > 0 && <input className="search" type="search" placeholder="Search your vault" aria-label="Search your vault" value={q} onChange={e => setQ(e.target.value)} />}
+      {s.items.length > 0 && <label className="search"><Icon n="search" size={18} /><input type="search" placeholder="Search your vault" aria-label="Search your vault" value={q} onChange={e => setQ(e.target.value)} /></label>}
       <div className="tabs" role="tablist" hidden={!!q.trim()}>
         {(['family', 'business'] as const).map(t => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>

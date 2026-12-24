@@ -75,3 +75,4 @@
 - 2026-12-24: Loan link page has Send on WhatsApp and Send by SMS (borrower number and message filled in; the owner presses send). Links checked in Chrome; not sent from a real phone.
 - 2026-12-24: Loan tracker filter (lent or borrowed, and status), kept while moving between pages; totals stay for all loans. Checked in Chrome at 1440x900 and 390x700, light and dark.
 - 2026-12-24: Mobile Home: the paper stack is now a slider (5 newest papers, then "See all"); swipe, arrows and dots. Checked in Chrome at 390x700 and in the desktop phone frame, light and dark, with touch events; not on a real phone.
+- 2026-12-24: Fixed: the My vault search bar grew tall when the list was short (Business tab, search results). Now 44 px everywhere, with a search icon. Checked in Chrome on mobile, web, partner and reviewer pages.
