@@ -6,6 +6,8 @@ import * as api from './api'
 /** What is still open, lent or borrowed. Disputed and repaid loans do not count. */
 export const owed = (s: State, d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed' && !l.repaid).reduce((a, l) => a + l.amount, 0)
 const linkUrl = (link: string) => `${location.origin}${location.pathname.replace(/web(\.html)?$/, '')}#/b/confirm/${link}`
+const message = (l: State['loans'][number]) =>
+  `I have recorded on Vault that ${l.dir === 'lent' ? `I lent you ${rupee(l.amount)}` : `I borrowed ${rupee(l.amount)} from you`} on ${fmt(l.date)}. Please check it and confirm:`
 
 export function Loans() {
   const { s, refresh } = useStore()
@@ -69,14 +71,21 @@ export function LoanSent() {
   const [copied, setCopied] = useState(false)
   if (!l || !s.lastLink) return <Screen title="Loan saved" back="/loans" foot={<a className="btn" href="#/loan-new">Record a loan</a>}><p>The link for a loan is shown once, right after you record it.</p></Screen>
   const url = linkUrl(s.lastLink)
+  const text = encodeURIComponent(`${message(l)} ${url}`)
   return (
-    <Screen tone="center" foot={<a className="btn" href="#/loans">Back to loans</a>}>
+    <Screen tone="center" foot={<a className="btn ghost" href="#/loans">Back to loans</a>}>
       <span className="waiting-dot" aria-hidden="true"><Icon n="clock" size={36} /></span>
       <h1>Send this link to {l.person}</h1>
       <p>Your loan of <b>{rupee(l.amount)}</b> is waiting for their answer.</p>
       <input className="linkbox" readOnly aria-label="Confirmation link" value={url} onFocus={e => e.target.select()} />
-      <button className="btn ghost" onClick={() => navigator.clipboard.writeText(url).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : 'Copy the link'}</button>
-      <p className="hint">Copy it now: this link is shown only once.</p>
+      <div className="send">
+        <a className="btn" href={`https://wa.me/91${l.phone}?text=${text}`} target="_blank" rel="noreferrer">Send on WhatsApp</a>
+        <div className="pair">
+          <a className="btn ghost" href={`sms:+91${l.phone}?body=${text}`}>Send by SMS</a>
+          <button className="btn ghost" onClick={() => navigator.clipboard.writeText(url).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : 'Copy the link'}</button>
+        </div>
+      </div>
+      <p className="hint">Send it now: this link is shown only once.</p>
     </Screen>
   )
 }
@@ -152,7 +161,7 @@ export function BMessage() {
     <Screen title="Messages" tone="sms">
       <p className="sender">A message you send yourself</p>
       <div className="bubble">
-        I have recorded on Vault that {l.dir === 'lent' ? 'I lent you' : 'I borrowed'} {rupee(l.amount)} {l.dir === 'lent' ? '' : 'from you '}on {fmt(l.date)}. Please check it and confirm:{' '}
+        {message(l)}{' '}
         <a href={'#/b/confirm/' + s.lastLink}>{linkUrl(s.lastLink).replace(/^https?:\/\//, '').slice(0, 34)}…</a>
       </div>
     </Screen>

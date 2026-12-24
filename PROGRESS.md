@@ -72,3 +72,4 @@
 - [x] Web application: owner login with the full mobile process (papers, loans, family, reminders, shared with me). Verified in Chrome
   at 1440x900 and 390x700: sign in, add and delete a sealed paper, record and delete a loan, switch to partner and back, sign out.
 - 2026-12-24: Fixed "Cannot reach Vault" when the connection or the local server stopped after the page opened (no-server version): the sample data now loads with the page. Reproduced on the live site, fixed and checked locally with the network cut.
+- 2026-12-24: Loan link page has Send on WhatsApp and Send by SMS (borrower number and message filled in; the owner presses send). Links checked in Chrome; not sent from a real phone.

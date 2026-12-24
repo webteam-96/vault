@@ -881,4 +881,5 @@ td .btn.small { margin: 0; min-height: 36px; }
 .dash .bar .iconbtn { margin-left: -14px; }
 @media (max-width: 760px) { .dash .foot .pair .btn { min-width: 0; padding: 8px 12px; } .dash .foot > .stack { width: 100%; } }
 .dash .center .body > .btn { justify-self: center; }
+.send { display: grid; gap: 10px; width: min(100%, 560px); }
 .dash .center .linkbox { width: min(100%, 560px); }
