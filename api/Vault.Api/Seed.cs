@@ -12,9 +12,18 @@ public static class Seed
 
     public static void Run(VaultDb db, IConfiguration cfg)
     {
-        if (db.Users.Any(u => u.Phone == "9822000001")) return;
         var now = db.Now;
         var reviewers = cfg.GetSection("Reviewers").Get<string[]>() ?? [];
+        // Before the check below, so a database that already has the samples gets the staff names too.
+        foreach (var (phone, name) in new[] { ("9000000001", "Asha Patil"), ("9000000002", "Rahul Verma"), ("9000000011", "Nitin Mehta") })
+        {
+            if (!Staff.IsReviewer(cfg, phone) && Staff.PartnerFirm(cfg, phone) is null) continue;
+            var u = db.Users.FirstOrDefault(x => x.Phone == phone);
+            if (u is null) db.Users.Add(u = new User { Id = Guid.NewGuid(), Phone = phone, CreatedAt = now.AddDays(-60) });
+            if (!db.Profiles.Any(p => p.UserId == u.Id)) db.Profiles.Add(new Profile { UserId = u.Id, Name = name });
+        }
+        db.SaveChanges();
+        if (db.Users.Any(u => u.Phone == "9822000001")) return;
         var firm = cfg.GetSection("Partners").GetChildren().FirstOrDefault()?.Key;
         string Day(int d) => now.AddDays(d).AddHours(5.5).ToString("yyyy-MM-dd"); // India time
 
@@ -88,9 +97,9 @@ public static class Seed
         {
             void Client(string phone, string status, int daysAgo, string? name = null) => db.PartnerClients.Add(new PartnerClient { PartnerPhone = firm, Phone = phone, Name = name, Status = status, InvitedAt = now.AddDays(-daysAgo) });
             Client(ramesh.u.Phone, "active", 40, "Ramesh Kulkarni"); Client(lata.u.Phone, "active", 33, "Lata Deshmukh"); Client(gopal.u.Phone, "active", 21, "Gopal Iyer");
-            Client(vinod.u.Phone, "active", 18, "Vinod Agarwal"); Client(shobha.u.Phone, "active", 12); Client(rekha.u.Phone, "active", 6, "Rekha Pandey");
+            Client(vinod.u.Phone, "active", 18, "Vinod Agarwal"); Client(shobha.u.Phone, "active", 12, "Shobha Menon"); Client(rekha.u.Phone, "active", 6, "Rekha Pandey");
             Client(Sample, "invited", 2, "Mahesh Joshi"); Client("9833300007", "invited", 9, "Sunil Gokhale"); Client("9833300008", "invited", 15, "Farhan Qureshi"); Client("9833300010", "invited", 4, "Kavita Shinde");
-            Client("9833300011", "invited", 1); Client("9833300009", "declined", 26, "Prakash Menon"); Client("9833300012", "declined", 30, "Usha Bhatt");
+            Client("9833300011", "invited", 1, "Leela Rao"); Client("9833300009", "declined", 26, "Prakash Menon"); Client("9833300012", "declined", 30, "Usha Bhatt");
         }
         db.SaveChanges();
     }

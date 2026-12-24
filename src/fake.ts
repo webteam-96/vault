@@ -7,6 +7,7 @@ import { restoreSession, signOut } from './api'
 
 const REVIEWERS = ['9000000001', '9000000002']
 const PARTNERS: Record<string, string> = { '9000000011': 'Mehta and Rao, Chartered Accountants' }
+const STAFF: Record<string, string> = { '9000000001': 'Asha Patil', '9000000002': 'Rahul Verma', '9000000011': 'Nitin Mehta' }
 const MAX_FILE = 1024 * 1024 // localStorage holds about 5 MB in all
 
 type Access = { id: string; wrappedKey?: string | null }
@@ -104,9 +105,9 @@ function seed(): Db {
   const firm = Object.keys(PARTNERS)[0]
   const client = (phone: string, status: string, daysAgo: number, name: string | null = null) => db.clients.push({ id: db.n++, partnerPhone: firm, phone, name, status, invitedAt: iso(-daysAgo) })
   client(ramesh.u.phone, 'active', 40, 'Ramesh Kulkarni'); client(lata.u.phone, 'active', 33, 'Lata Deshmukh'); client(gopal.u.phone, 'active', 21, 'Gopal Iyer')
-  client(vinod.u.phone, 'active', 18, 'Vinod Agarwal'); client(shobha.u.phone, 'active', 12); client(rekha.u.phone, 'active', 6, 'Rekha Pandey')
+  client(vinod.u.phone, 'active', 18, 'Vinod Agarwal'); client(shobha.u.phone, 'active', 12, 'Shobha Menon'); client(rekha.u.phone, 'active', 6, 'Rekha Pandey')
   client('9811100031', 'invited', 2, 'Mahesh Joshi'); client('9833300007', 'invited', 9, 'Sunil Gokhale'); client('9833300008', 'invited', 15, 'Farhan Qureshi'); client('9833300010', 'invited', 4, 'Kavita Shinde')
-  client('9833300011', 'invited', 1); client('9833300009', 'declined', 26, 'Prakash Menon'); client('9833300012', 'declined', 30, 'Usha Bhatt')
+  client('9833300011', 'invited', 1, 'Leela Rao'); client('9833300009', 'declined', 26, 'Prakash Menon'); client('9833300012', 'declined', 30, 'Usha Bhatt')
   return db
 }
 
@@ -137,6 +138,8 @@ type Route = [method: string, path: RegExp, run: (c: Ctx) => unknown, open?: boo
 const ID = '([^/]+)'
 
 const nameOf = (d: Db, userId: string) => { const u = d.users.find(x => x.id === userId)!; return u.name ?? 'The owner of +91 ' + mask(u.phone) }
+/** Sample people have a name before they save one. Only the sample numbers: what a user calls a relative is not that person's own name. */
+const sampleName = (d: Db, phone: string) => STAFF[phone] ?? (phone.startsWith('98220000') ? d.members.find(m => m.phone === phone)?.name : undefined)
 const setName = (me: User, name: unknown) => { if (typeof name === 'string' && name.trim() && name.trim().length <= 80) me.name = name.trim() }
 const mine = <T extends { id: string; ownerId: string }>(rows: T[], me: User, rowId: string) => rows.find(r => r.id === rowId && r.ownerId === me.id) ?? no(404)
 const latest = (d: Db, ownerId: string) => d.claims.filter(c => c.ownerId === ownerId).sort((x, y) => y.raisedAt.localeCompare(x.raisedAt))[0]
@@ -173,7 +176,7 @@ const routes: Route[] = [
   ['DELETE', /^\/auth\/session$/, () => undefined],
 
   // Account
-  ['GET', /^\/me$/, ({ me }) => ({ phone: me.phone, hasKeys: !!me.keyBundle, name: me.name ?? null, isReviewer: REVIEWERS.includes(me.phone), partnerFirm: PARTNERS[me.phone] ?? null })],
+  ['GET', /^\/me$/, ({ d, me }) => ({ phone: me.phone, hasKeys: !!me.keyBundle, name: me.name ?? sampleName(d, me.phone) ?? null, isReviewer: REVIEWERS.includes(me.phone), partnerFirm: PARTNERS[me.phone] ?? null })],
   ['PUT', /^\/me\/name$/, ({ me, b }) => { const n = typeof b.name === 'string' ? b.name.trim() : ''; if (!n || n.length > 80) no(400, 'Enter your name.'); me.name = n }],
   ['GET', /^\/me\/keys$/, ({ me }) => me.keyBundle ?? no(404)],
   ['PUT', /^\/me\/keys$/, ({ me, b }) => { if (me.keyBundle) no(409, 'Keys are already set for this account.'); me.keyBundle = b }],
