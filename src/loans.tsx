@@ -9,8 +9,8 @@ const linkUrl = (link: string) => `${location.origin}${location.pathname.replace
 const message = (l: State['loans'][number]) =>
   `I have recorded on Vault that ${l.dir === 'lent' ? `I lent you ${rupee(l.amount)}` : `I borrowed ${rupee(l.amount)} from you`} on ${fmt(l.date)}. Please check it and confirm:`
 
-const LOAN_STATUS = { waiting: 'Waiting', confirmed: 'Confirmed', disputed: 'Disputed', repaid: 'Repaid' }
-const statusOf = (l: State['loans'][number]) => (l.repaid ? 'repaid' : l.status)
+export const LOAN_STATUS = { waiting: 'Waiting', confirmed: 'Confirmed', disputed: 'Disputed', repaid: 'Repaid' }
+export const statusOf = (l: State['loans'][number]) => (l.repaid ? 'repaid' : l.status)
 
 export function Loans() {
   const { s, up, refresh } = useStore()

@@ -108,7 +108,7 @@ const NEEDS_YOU = ['review', 'raised', 'waiting', 'released']
 const STAGE_NAME: Record<string, string> = { raised: 'Reported', review: 'In review', waiting: 'Waiting period', released: 'Released' }
 const STAGE_PILL: Record<string, string> = { raised: 'waiting', review: 'info', waiting: 'waiting', released: 'confirmed' }
 const phone = (p: string) => `+91 ${p.slice(0, 5)} ${p.slice(5)}`
-const initials = (name: string) => name.split(/\s+/).map(w => w[0]).filter(c => /[a-z]/i.test(c ?? '')).slice(0, 2).join('').toUpperCase()
+export const initials = (name: string) => name.split(/\s+/).map(w => w[0]).filter(c => /[a-z]/i.test(c ?? '')).slice(0, 2).join('').toUpperCase()
 
 function ClaimCard({ c, reload }: { c: api.ReviewClaim; reload: () => Promise<void> }) {
   const dlg = useRef<HTMLDialogElement>(null)

@@ -10,21 +10,26 @@ const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
 
 // Owner side
 
-const papers = (n: number) => `${n} ${n === 1 ? 'paper' : 'papers'}`
-const shared = (now: number, after: number) =>
-  now && after ? `${papers(now)} now, ${after} more after you are gone` : now ? `${papers(now)} now` : after ? `${papers(after)} after you are gone` : 'No papers shared yet'
+/** What one person can see. "Later" is when Vault releases it; the release settings are on the same page. */
+const Shares = ({ now, later }: { now: number; later: number }) => (
+  <span className="shares">
+    {now > 0 && <span className="pill confirmed">{now} shared now</span>}
+    {later > 0 && <span className="pill info">{later} kept for later</span>}
+    {now + later === 0 && <small>No papers shared yet</small>}
+  </span>
+)
 
 export function Family() {
   const { s } = useStore()
   const count = (id: string, who: string) => s.items.filter(i => i.who === who && i.members.includes(id)).length
   return (
     <Screen title="Family members" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}>
-      {s.members.length === 0 && <p className="empty">No one here yet. Add the people you would want to have your papers, today or after you are gone.</p>}
+      {s.members.length === 0 && <p className="empty">No one here yet. Add the people you would want to have your papers, now or later.</p>}
       <div className="tray">
         {s.members.map(m => (
           <div className="row" key={m.id}>
             <span className="initials" aria-hidden="true">{m.name.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}</span>
-            <span className="grow"><b>{m.name}</b><small>{m.relation}{m.joined ? '' : ', not joined yet'}</small><small>{shared(count(m.id, 'now'), count(m.id, 'after'))}</small></span>
+            <span className="grow"><b>{m.name}</b><small>{m.relation}{m.joined ? '' : ', not joined yet'}</small><Shares now={count(m.id, 'now')} later={count(m.id, 'after')} /></span>
           </div>
         ))}
       </div>
@@ -145,7 +150,7 @@ export const Cancelled = () => (
 
 // Family member side: the signed-in person, as seen by the owners who named them.
 
-const Paused = () => (
+export const Paused = () => (
   <motion.p className="banner bad" initial={{ y: -16, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
     <Icon n="alert" /><span><b>Release is paused.</b> Vault has been told about a family dispute or a court order. Contact Vault support.</span>
   </motion.p>
@@ -158,12 +163,12 @@ const useFamily = (id: string) => {
   return s.family.find(f => f.memberId === id) ?? s.family[0]
 }
 const NoFamily = ({ title }: { title: string }) => <Screen title={title} back="/f/home"><p className="empty">No one has added your mobile number to their family yet.</p></Screen>
-const isOpen = (f: FamilyView) => !!f.claim && ['raised', 'review', 'waiting'].includes(f.claim.stage)
+export const isOpen = (f: FamilyView) => !!f.claim && ['raised', 'review', 'waiting'].includes(f.claim.stage)
 
 /** This person is trusted by the owner and has not yet confirmed the reported death. */
 export const mustAgree = (f: FamilyView) => f.trusted && !!f.claim && !f.claim.agreed && ['raised', 'review'].includes(f.claim.stage)
 
-function Agree({ f }: { f: FamilyView }) {
+export function Agree({ f }: { f: FamilyView }) {
   const { refresh } = useStore()
   const [err, setErr] = useState('')
   const c = f.claim!

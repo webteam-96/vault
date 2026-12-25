@@ -1,12 +1,13 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { fmt, go, inDays, reminders, rupee, useStore, whoText, type State } from './store'
-import { mustAgree } from './family'
-import { owed } from './loans'
+import { Agree, isOpen, mustAgree, Paused } from './family'
+import { LOAN_STATUS, owed, statusOf } from './loans'
+import { useStart } from './owner'
 import { Icon, Status, Tile } from './ui'
-import { Dash, Kpi, Notes, useRead, type Nav, type Note } from './web'
+import { Dash, initials, Kpi, Notes, useRead, type Nav, type Note } from './web'
 
-// The owner's side of the web application. Every screen but the overview is the mobile app's own screen,
-// laid out for a wide page in styles.css, so both apps always do the same thing.
+// The owner's side of the web application. The pages in WEB_PAGES are made for a wide page; every other
+// screen is the mobile app's own, laid out wider in styles.css. Both use the same data and actions.
 
 const NAV: [path: string, label: string, icon: string, also: string[]][] = [
   ['/home', 'Overview', 'home', []],
@@ -43,7 +44,7 @@ export function OwnerDash({ path, children }: { path: string; children: ReactNod
   )
 }
 
-export function OwnerHome() {
+function OwnerHome() {
   const { s } = useStore()
   const next = reminders(s).slice(0, 5)
   const open = s.loans.filter(l => l.status !== 'confirmed' && !l.repaid)
@@ -78,3 +79,121 @@ export function OwnerHome() {
     </main>
   )
 }
+
+function OwnerAdd() {
+  const { s } = useStore()
+  const { err, start, note } = useStart()
+  const [over, setOver] = useState(false)
+  return (
+    <main>
+      <div className="pagehead"><h1>Add an item</h1></div>
+      <p role="alert" className="err">{err}</p>
+      <div className="addgrid">
+        <label className={'dropzone' + (over ? ' over' : '')}
+          onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+          onDrop={e => { e.preventDefault(); setOver(false); start('file', '/details', e.dataTransfer.files[0]) }}>
+          <span className="round"><Icon n="upload" size={30} /></span>
+          <b>Drop a file here</b>
+          <small>PDF or picture, up to 8 MB</small>
+          <span className="btn">Choose a file</span>
+          <input type="file" className="sr" accept="image/*,application/pdf" onChange={e => start('file', '/details', e.target.files?.[0])} />
+        </label>
+        <label className="way p-photo"><span className="round"><Icon n="camera" size={26} /></span><b>Take a photo</b><Icon n="next" />
+          <input type="file" className="sr" accept="image/*" capture="environment" onChange={e => start('photo', '/photo', e.target.files?.[0])} />
+        </label>
+        <button className="way p-file" onClick={note}><span className="round"><Icon n="note" size={26} /></span><b>Write a note</b><Icon n="next" /></button>
+      </div>
+      {s.items.length > 0 && <>
+        <div className="headrow"><h2>Added recently</h2><a href="#/vault">See all {s.items.length}</a></div>
+        <div className="papergrid">{s.items.slice(0, 4).map(i => <a className="papercard" key={i.id} href={'#/item/' + i.id}><Tile kind={i.kind} sealed={i.sealed} /><b>{i.title}</b><small>{i.type}</small></a>)}</div>
+      </>}
+    </main>
+  )
+}
+
+const DIRS = [['', 'All'], ['lent', 'You lent'], ['borrowed', 'You borrowed']]
+function OwnerLoans() {
+  const { s, up, refresh } = useStore()
+  const [q, setQ] = useState('')
+  useEffect(() => { refresh().catch(() => {}) }, []) // the other person may have answered since this was last loaded
+  const dir = s.loanDir ?? '', status = s.loanStatus ?? ''
+  const show = (loanDir: string, loanStatus: string) => { up({ loanDir, loanStatus }); setQ('') }
+  const count = (st: string) => s.loans.filter(l => statusOf(l) === st).length
+  const ofType = s.loans.filter(l => !dir || l.dir === dir)
+  const shown = ofType.filter(l => (!status || statusOf(l) === status) && l.person.toLowerCase().includes(q.trim().toLowerCase()))
+  return (
+    <main>
+      <div className="pagehead"><h1>Loan tracker</h1><a className="btn small" href="#/loan-new"><Icon n="plus" size={18} />Record a loan</a></div>
+      <div className="kpis">
+        <Kpi label="You have lent" value={rupee(owed(s, 'lent'))} sub="Not repaid yet" icon="loans" onClick={() => show('lent', '')} />
+        <Kpi label="You owe" value={rupee(owed(s, 'borrowed'))} sub="Not repaid yet" icon="loans" onClick={() => show('borrowed', '')} />
+        <Kpi label="Waiting" value={count('waiting')} sub="No answer yet" icon="clock" onClick={() => show('', 'waiting')} />
+        <Kpi label="Disputed" value={count('disputed')} sub="To sort out" icon="alert" onClick={() => show('', 'disputed')} />
+      </div>
+      {s.loans.length === 0 ? <p className="empty">No loans yet. Record one and send the link to the other person.</p> : <>
+        <div className="toolbar">
+          <div className="seg" role="group" aria-label="Show lent or borrowed">
+            {DIRS.map(([k, name]) => <button key={k} aria-pressed={dir === k} onClick={() => up({ loanDir: k })}>{name} <em>{s.loans.filter(l => !k || l.dir === k).length}</em></button>)}
+          </div>
+          <select aria-label="Show one status" value={status} onChange={e => up({ loanStatus: e.target.value })}>
+            <option value="">Any status</option>
+            {Object.entries(LOAN_STATUS).map(([k, name]) => <option key={k} value={k}>{name} ({ofType.filter(l => statusOf(l) === k).length})</option>)}
+          </select>
+          <label className="search"><Icon n="search" size={18} /><input type="search" placeholder="Search by name" aria-label="Search loans by name" value={q} onChange={e => setQ(e.target.value)} /></label>
+        </div>
+        {shown.length === 0 ? <div className="empty"><p>No loans match.</p><button className="textlink" onClick={() => show('', '')}>Show all loans</button></div> : (
+          <div className="tablewrap">
+            <table className="loanlist">
+              <thead><tr><th>Person</th><th>Type</th><th>Date</th><th>Repayment date</th><th>Status</th><th>Amount</th></tr></thead>
+              <tbody>{shown.map(l => (
+                <tr key={l.id} className="go" onClick={() => go('/loan/' + l.id)}>
+                  <td><span className="initials">{initials(l.person)}</span><a href={'#/loan/' + l.id} onClick={e => e.stopPropagation()}>{l.person}</a><small className="onphone">{l.dir === 'lent' ? 'You lent' : 'You borrowed'}, {fmt(l.date)}</small></td>
+                  <td><span className={'way-' + l.dir}>{l.dir === 'lent' ? 'You lent' : 'You borrowed'}</span></td>
+                  <td>{fmt(l.date)}</td>
+                  <td>{l.repaid ? <small>Repaid on {fmt(l.repaid)}</small> : l.reminder ? fmt(l.reminder) : <small>Not set</small>}</td>
+                  <td>{l.repaid ? <span className="pill confirmed">Repaid</span> : <Status v={l.status} />}</td>
+                  <td>{rupee(l.amount)}</td>
+                </tr>))}</tbody>
+            </table>
+          </div>
+        )}
+      </>}
+    </main>
+  )
+}
+
+function OwnerShared() {
+  const { s, refresh } = useStore()
+  useEffect(() => { refresh().catch(() => {}) }, [])
+  return (
+    <main>
+      <div className="pagehead"><h1>Shared with me</h1></div>
+      {s.family.length === 0 && <p className="empty">Nobody has added you to their family yet. When they do, what they share with you will show up here.</p>}
+      {s.family.map(f => {
+        const c = f.claim
+        const now = f.items.filter(i => i.who === 'now')
+        return (
+          <section key={f.memberId} className="panel person" aria-label={f.ownerName}>
+            <header>
+              <span className="initials">{initials(f.ownerName)}</span>
+              <span className="grow"><h2>{f.ownerName}</h2><small>You are their {f.relation.toLowerCase()}</small></span>
+              {f.trusted && <span className="pill confirmed"><Icon n="check" size={14} />Trusted person</span>}
+              <span className="pill info">{now.length} {now.length === 1 ? 'paper' : 'papers'}</span>
+            </header>
+            {c?.paused && <Paused />}
+            {mustAgree(f) && <Agree f={f} />}
+            {c && isOpen(f) && <a className="banner" href={(c.stage === 'waiting' ? '#/f/waiting/' : '#/f/claim/') + f.memberId}><Icon n="clock" /><span><b>{c.mine ? 'Your claim is in progress.' : 'A claim is in progress.'}</b> See where it is.</span></a>}
+            {c?.stage === 'cancelled' && <a className="banner" href={'#/f/claim/' + f.memberId}><Icon n="check" /><span><b>The claim was cancelled.</b> {f.ownerName} told Vault they are alive.</span></a>}
+            {c?.stage === 'released' && <a className="banner" href={'#/f/released/' + f.memberId}><Icon n="eye" /><span><b>Items have been released to you.</b> Open them.</span></a>}
+            {now.length === 0 ? <p className="hint">Nothing is shared with you yet.</p> : (
+              <div className="papergrid">{now.map(i => <a className="papercard" key={i.id} href={'#/f/item/' + i.id}><Tile kind={i.kind} sealed={i.sealed} /><b>{i.title}</b><small>{i.type}</small></a>)}</div>
+            )}
+            {!isOpen(f) && c?.stage !== 'released' && <a className="textlink quiet" href={'#/f/report/' + f.memberId}>Report the death of {f.ownerName}</a>}
+          </section>
+        )
+      })}
+    </main>
+  )
+}
+
+export const WEB_PAGES: Record<string, () => ReactNode> = { '/home': () => <OwnerHome />, '/add': () => <OwnerAdd />, '/loans': () => <OwnerLoans />, '/f/home': () => <OwnerShared /> }

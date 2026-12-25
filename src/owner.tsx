@@ -469,16 +469,24 @@ export function ItemDetail({ id, readOnly }: { id: string; readOnly?: boolean })
   )
 }
 
-export function Add() {
+/** Starts a new paper, for the mobile screen and the web page. */
+export function useStart() {
   const { up } = useStore()
   const [err, setErr] = useState('')
-  const pick = (kind: 'photo' | 'file', to: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
+  const start = (kind: 'photo' | 'file', to: string, file?: File) => {
     if (!file) return
+    if (!/^image\/|^application\/pdf$/.test(file.type)) return setErr(`${file.name} is not a PDF or a picture. Choose another file.`)
     if (file.size > MAX_FILE) return setErr(`${file.name} is larger than 8 MB. Choose a smaller file.`)
     up({ draft: { kind, file, title: kind === 'file' ? file.name.replace(/\.\w+$/, '') : '' } })
     go(to)
   }
+  const note = () => { up({ draft: { kind: 'note' } }); go('/details') }
+  return { err, start, note }
+}
+
+export function Add() {
+  const { err, start, note } = useStart()
+  const pick = (kind: 'photo' | 'file', to: string) => (e: React.ChangeEvent<HTMLInputElement>) => start(kind, to, e.target.files?.[0])
   return (
     <Screen title="Add an item" back="/vault">
       <div className="tray">
@@ -488,7 +496,7 @@ export function Add() {
         <label className="row"><Icon n="upload" /><span className="grow"><b>Upload a file</b><small>PDF or picture, up to 8 MB</small></span><Icon n="next" />
           <input type="file" className="sr" accept="image/*,application/pdf" onChange={pick('file', '/details')} />
         </label>
-        <button className="row" onClick={() => { up({ draft: { kind: 'note' } }); go('/details') }}><Icon n="note" /><span className="grow"><b>Write a note</b></span><Icon n="next" /></button>
+        <button className="row" onClick={note}><Icon n="note" /><span className="grow"><b>Write a note</b></span><Icon n="next" /></button>
       </div>
       <p role="alert" className="err">{err}</p>
     </Screen>

@@ -31,6 +31,7 @@ type Db = {
   users: User[]; sessions: Record<string, string>; otps: Record<string, { code: string; exp: number; tries: number }>
   members: Member[]; items: Item[]; loans: Loan[]; release: Record<string, { days: number; trusted: string[] }>; claims: Claim[]; clients: Client[]; n: number
   named?: boolean // the sample clients' names are filled in; see load()
+  shared?: boolean // the extra papers shared with the sample owner are in; see addShared()
 }
 
 const KEY = 'vault-demo-3' // the number changes when the sample data does, so old browsers start again
@@ -48,6 +49,27 @@ const stage = (c: Claim) =>
 
 /** A sample certificate, so a reviewer has something to open. */
 const cert = (name: string, date: string) => btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="760" font-family="Georgia,serif"><rect width="600" height="760" fill="#fbfaf5"/><rect x="18" y="18" width="564" height="724" fill="none" stroke="#8e1b2b" stroke-width="3"/><text x="300" y="96" font-size="30" text-anchor="middle" fill="#2c1019">Certificate of Death</text><text x="300" y="128" font-size="15" text-anchor="middle" fill="#7a5d65">Sample document</text><text x="70" y="220" font-size="19" fill="#2c1019">Name of the deceased: ${name}</text><text x="70" y="264" font-size="19" fill="#2c1019">Date of death: ${date}</text><text x="70" y="308" font-size="19" fill="#2c1019">Place of death: Pune, Maharashtra</text><text x="70" y="352" font-size="19" fill="#2c1019">Registration number: D-2026-04417</text><circle cx="470" cy="610" r="52" fill="#8e1b2b"/><text x="470" y="617" font-size="15" text-anchor="middle" fill="#fff">REGISTRAR</text></svg>`)
+
+/** More papers shared with the sample owner, from the brother and the mother. Also added once to data saved by an older version. */
+function addShared(db: Db) {
+  if (db.shared) return
+  db.shared = true
+  const share = (owner?: User, to?: Member, papers: [string, string, string][] = []) => {
+    if (owner && to) for (const [title, type, note] of papers) db.items.push({
+      id: id(), ownerId: owner.id, tab: 'family', kind: 'note', sealed: false, who: 'now', wrappedKey: null, reminder: null,
+      body: JSON.stringify({ title, type, fields: [['Note', note]], raw: { date: '', amount: '', note } }), fileName: null, fileType: null, file: null, at: iso(-15), access: [{ id: to.id }],
+    })
+  }
+  const ramesh = db.users.find(u => u.phone === '9822000001')
+  share(ramesh, db.members.find(m => m.ownerId === ramesh?.id && m.phone === '9811100031'), [
+    ['Father’s pension papers', 'Bank or investment', 'The pension book is in the steel cupboard at the Satara house.'], ['House tax receipt 2026', 'Bill or receipt', 'Paid at the Satara municipal office in April.'], ['Well and pump agreement', 'Agreement', 'Shared with the neighbouring farm until 2030.']])
+  const sushila: User = { id: id(), phone: '9822000013', name: 'Sushila Joshi' }
+  if (db.users.some(u => u.phone === sushila.phone)) return
+  const mahesh: Member = { id: id(), ownerId: sushila.id, name: 'Mahesh Joshi', relation: 'Son', phone: '9811100031' }
+  const suman: Member = { id: id(), ownerId: sushila.id, name: 'Suman Patil', relation: 'Daughter', phone: '9822000014' }
+  db.users.push(sushila); db.members.push(mahesh, suman); db.release[sushila.id] = { days: 14, trusted: [mahesh.id, suman.id] }
+  share(sushila, mahesh, [['Health insurance card', 'Insurance policy', 'Show this card at the hospital desk.'], ['Bank locker details', 'Bank or investment', 'The locker key is with the family jeweller’s box.']])
+}
 
 function seed(): Db {
   const db: Db = { users: [], sessions: {}, otps: {}, members: [], items: [], loans: [], release: {}, claims: [], clients: [], n: 1, named: true }
@@ -109,6 +131,7 @@ function seed(): Db {
   client(vinod.u.phone, 'active', 18, 'Vinod Agarwal'); client(shobha.u.phone, 'active', 12, 'Shobha Menon'); client(rekha.u.phone, 'active', 6, 'Rekha Pandey')
   client('9811100031', 'invited', 2, 'Mahesh Joshi'); client('9833300007', 'invited', 9, 'Sunil Gokhale'); client('9833300008', 'invited', 15, 'Farhan Qureshi'); client('9833300010', 'invited', 4, 'Kavita Shinde')
   client('9833300011', 'invited', 1, 'Leela Rao'); client('9833300009', 'declined', 26, 'Prakash Menon'); client('9833300012', 'declined', 30, 'Usha Bhatt')
+  addShared(db)
   return db
 }
 
@@ -122,6 +145,7 @@ function fillNames(old: Db | null) {
     for (const c of old.clients) c.name ??= now.find(n => n.phone === c.phone)?.name
     old.named = true
   }
+  if (old) addShared(old)
   return old
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* storage is full: the change lasts until this page closes */ } }

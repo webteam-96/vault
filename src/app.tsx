@@ -7,7 +7,7 @@ import * as O from './owner'
 import * as L from './loans'
 import * as F from './family'
 import * as W from './web'
-import { OwnerDash, OwnerHome } from './webowner'
+import { OwnerDash, WEB_PAGES } from './webowner'
 
 type Role = 'Owner' | 'Borrower' | 'Family member' | 'Vault reviewer' | 'Partner'
 type Route = { n?: number; path: string; title: string; role: Role; el: (param: string) => ReactNode; nav?: string }
@@ -99,7 +99,7 @@ export function App({ app }: { app: keyof typeof APPS }) {
         {boot ? <Screen title="Vault"><p className="empty">Opening your vault…</p></Screen>
           : owner && !entry && !signedIn
             ? <Screen title="Sign in first" foot={<a className="btn" href="#/signup">Sign in or sign up</a>}><p>Sign in with your mobile number to see {r.title.toLowerCase()}.</p></Screen>
-            : web && r.path === '/home' ? <OwnerHome /> : r.el(param)}
+            : web && WEB_PAGES[r.path] ? WEB_PAGES[r.path]() : r.el(param)}
       </motion.div>
     </AnimatePresence>
   )

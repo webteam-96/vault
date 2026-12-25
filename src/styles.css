@@ -910,3 +910,63 @@ td .btn.small { margin: 0; min-height: 36px; }
 .dash .center .body > .btn { justify-self: center; }
 .send { display: grid; gap: 10px; width: min(100%, 560px); }
 .dash .center .linkbox { width: min(100%, 560px); }
+
+/* What each family member can see. */
+.shares { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.shares .pill { padding-left: 9px; }
+
+/* Web application: Add an item, Loan tracker, Shared with me. */
+.dash main > .err:empty { display: none; }
+.dash main > .headrow { margin: 8px 0 -6px; }
+.pagehead .btn.small { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.addgrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: 1fr 1fr; gap: 20px; }
+.round { display: grid; place-items: center; flex: none; width: 60px; height: 60px; border-radius: 50%; background: #ffffff38; }
+.dropzone { grid-row: 1 / -1; display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 340px; padding: 32px 20px; border: 2px dashed var(--steel-500); border-radius: 24px; background: var(--paper); text-align: center; cursor: pointer; transition: border-color .2s, background-color .2s; }
+.dropzone:hover, .dropzone.over { border-color: var(--fill); background: color-mix(in srgb, var(--fill) 6%, var(--paper)); }
+.dropzone > * { pointer-events: none; }
+.dropzone .round { width: 76px; height: 76px; margin-bottom: 8px; background: var(--tint); color: var(--steel-700); transition: translate .25s var(--out); }
+.dropzone:hover .round, .dropzone.over .round { translate: 0 -5px; }
+.dropzone > b { font: 400 28px/1.2 var(--serif); }
+.dropzone > small { color: var(--muted); }
+.dropzone .btn { width: auto; min-width: 190px; margin-top: 16px; }
+.way { display: flex; align-items: center; gap: 18px; padding: 24px; border: 0; border-radius: 24px; text-align: left; cursor: pointer; transition: translate .25s var(--out); }
+.way b { flex: 1; font: 400 24px/1.2 var(--serif); }
+.way:hover { translate: 0 -3px; }
+.way.p-photo { background: var(--gold); color: #35101c; }
+.way.p-file { background: linear-gradient(145deg, #7a4386, #3b1a44); color: #fdf1ee; }
+.dropzone:has(:focus-visible), .way:has(:focus-visible) { outline: 3px solid var(--brass); outline-offset: 3px; }
+.papergrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 16px; }
+.papercard { display: grid; align-content: start; gap: 2px; padding: 18px; border-radius: 18px; background: var(--paper); box-shadow: var(--lift); text-decoration: none; }
+.papercard .tile { margin-bottom: 12px; }
+.papercard small { color: var(--muted); }
+.papercard:hover { box-shadow: var(--lift), inset 0 0 0 1.5px var(--bronze); }
+.person > header { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+.person > header .initials { width: 52px; height: 52px; font-size: 18px; }
+.person > header small { color: var(--muted); }
+.person > header .grow { flex: 1 1 180px; }
+.dash .person h2 { font: 400 24px/1.2 var(--serif); }
+.person .papercard { background: var(--steel-100); box-shadow: inset 0 0 0 1px var(--steel-200); }
+.person .papercard:hover { box-shadow: inset 0 0 0 1.5px var(--bronze); }
+.dash .toolbar > select { width: auto; min-height: 44px; padding-block: 6px; margin-right: auto; }
+.loanlist td:first-child a { font-weight: 600; text-decoration: none; }
+.loanlist tr:hover a { text-decoration: underline; text-underline-offset: 3px; }
+.loanlist td:last-child, .loanlist th:last-child { text-align: right; font-weight: 600; }
+.loanlist .onphone { display: none; }
+.way-lent::before, .way-borrowed::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--bronze); }
+.way-borrowed::before { background: var(--plum); }
+@media (max-width: 760px) {
+  .addgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 14px; }
+  .dropzone { grid-row: auto; min-height: 260px; }
+  .way { padding: 18px; }
+  .dash .toolbar > select { flex: 1 1 100%; }
+  .loanlist thead { position: absolute; clip-path: inset(50%); }
+  .loanlist, .loanlist tbody { display: block; }
+  .loanlist tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 12px 14px; }
+  .loanlist td { padding: 0; border: 0; }
+  .loanlist td:nth-child(1) { grid-row: 1 / 3; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .loanlist td:nth-child(1) .initials { grid-row: 1 / 3; }
+  .loanlist .onphone { display: block; }
+  .loanlist td:is(:nth-child(2), :nth-child(3), :nth-child(4)) { display: none; }
+  .loanlist td:nth-child(5) { grid-area: 2 / 2; justify-self: end; }
+  .loanlist td:nth-child(6) { grid-area: 1 / 2; }
+}
