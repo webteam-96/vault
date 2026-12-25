@@ -209,21 +209,20 @@ export function Password() {
 }
 
 /** The newest papers as a slider. It moves by itself: the filling dot is the timer, so whatever pauses that animation
- *  (a finger or pointer on the cards, keyboard focus, the pause button) pauses the slider. The last card opens the whole vault. */
+ *  (a finger or pointer on the cards, keyboard focus) pauses the slider. The last card opens the whole vault. */
 function Papers() {
   const { s } = useStore()
   const { items } = s
   const rail = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState(0)
   const [held, setHeld] = useState(false)
-  const [paused, setPaused] = useState(false)
   if (items.length === 0) return <div className="papers"><a className="paper1" href="#/add"><span><span><b>Your vault is empty</b><small>Start with the one paper your family would look for first.</small></span><Tile kind="file" /></span></a></div>
   const newest = items.slice(0, 5)
   const count = newest.length + (items.length > newest.length ? 1 : 0)
   const step = () => { const [a, b] = rail.current!.children as unknown as HTMLElement[]; return b ? b.offsetLeft - a.offsetLeft : 1 }
   const slide = (to: number) => rail.current!.scrollTo({ left: (to % count) * step(), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   return (
-    <section className={'papers' + (held || paused ? ' still' : '')} aria-label="Your newest papers">
+    <section className={'papers' + (held ? ' still' : '')} aria-label="Your newest papers">
       <div className="rail" ref={rail} onScroll={() => setAt(Math.round(rail.current!.scrollLeft / step()))}
         onTouchStart={() => setHeld(true)} onTouchEnd={() => setHeld(false)} onTouchCancel={() => setHeld(false)}>
         {newest.map((i, n) => (
@@ -238,7 +237,6 @@ function Papers() {
         <button className="iconbtn" aria-label="Previous paper" onClick={() => slide(at + count - 1)}><Icon n="back" size={20} /></button>
         <span className="dots" aria-hidden="true">{Array.from({ length: count }, (_, i) => <i key={i} className={i === at ? 'on' : ''}>{i === at && <u onAnimationEnd={() => slide(at + 1)} />}</i>)}</span>
         <button className="iconbtn" aria-label="Next paper" onClick={() => slide(at + 1)}><Icon n="next" size={20} /></button>
-        <button className="iconbtn hush" aria-label={paused ? 'Start auto slide' : 'Pause auto slide'} onClick={() => setPaused(!paused)}><Icon n={paused ? 'play' : 'pause'} size={18} /></button>
       </div>}
     </section>
   )
