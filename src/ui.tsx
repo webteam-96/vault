@@ -7,6 +7,8 @@ import { rupee } from './store'
 const P: Record<string, string> = {
   back: 'M15 5l-7 7 7 7',
   next: 'M9 5l7 7-7 7',
+  pause: 'M9 6v12 M15 6v12',
+  play: 'M8 5l11 7-11 7z',
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
   vault: 'M4 4h16v16H4z M8.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M12 8.5V7 M7 20v1.5 M17 20v1.5',
   loans: 'M7 5h10 M7 9h10 M7 5c6 0 6 8 0 8l7 7',

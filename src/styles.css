@@ -456,19 +456,38 @@ h1 { font-size: 27px; }
 .tabbar .add { background: var(--btn); box-shadow: 0 10px 18px -8px #8f1c3c; }
 .tray, .facts { border-radius: 18px; }
 
-/* Wine: Home. The newest papers slide sideways and overlap the header; the next one always shows at the edge. */
+/* Wine: Home. The newest papers slide sideways and overlap the header: the current one in the middle, its neighbours
+   showing on both sides. The colour says what it is: a photo, a file or a note. */
 .papers { flex-shrink: 0; margin-top: -92px; }
-.rail { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 86%; gap: 12px; margin: 0 -20px; padding: 0 20px 18px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; scrollbar-width: none; }
+.rail { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 100%; gap: 10px; margin: 0 -20px; padding: 0 40px 24px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .rail::-webkit-scrollbar { display: none; }
-.rail:has(> :only-child) { grid-auto-columns: 100%; }
-.rail > .paper1 { scroll-snap-align: start; align-content: space-between; min-height: 122px; }
+.rail > .paper1 { scroll-snap-align: center; align-content: space-between; min-height: 156px; padding: 18px; border-radius: 24px; animation-fill-mode: backwards; transition: scale .35s var(--out), opacity .35s; }
+.rail > .paper1:not(.now) { scale: .92; opacity: .8; }
+.rail > .p-photo { background: var(--gold); color: #35101c; }
+.rail > .p-file { background: linear-gradient(145deg, #7a4386, #3b1a44); color: #fdf1ee; }
+.rail > .p-note { background: linear-gradient(145deg, #fffaf4, #f3e0d2); color: #35101c; }
+.rail > :is(.p-photo, .p-file, .p-note) { box-shadow: 0 18px 24px -18px #2c1019b3; }
+.rail > :is(.p-photo, .p-file, .p-note) small { color: inherit; }
+.rail > :is(.p-photo, .p-file, .p-note) .tile { align-self: start; background: #ffffff38; color: inherit; }
+.rail > .p-note .tile { background: #a25a3622; }
+.rail b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 24px; }
+.rail .meta { padding-top: 12px; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
+.rail .meta small { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; font-weight: 600; }
+.rail .meta small + small { flex: none; }
+.rail .meta span { overflow: hidden; text-overflow: ellipsis; }
+.rail .meta .icon { flex: none; }
 .rail > .all { grid-auto-flow: column; justify-content: space-between; align-content: center; align-items: center; color: var(--steel-700); }
-.railnav { display: flex; align-items: center; justify-content: center; gap: 6px; margin: -10px 0 -8px; color: var(--steel-700); }
+.railnav { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; margin: -14px 0 -8px; color: var(--steel-700); }
 .railnav button { padding: 0; border: 0; background: none; cursor: pointer; }
-.railnav button:disabled { opacity: .3; cursor: default; }
+.railnav .hush { position: absolute; right: -10px; }
 .dots { display: flex; gap: 6px; }
-.dots i { width: 7px; height: 7px; border-radius: 99px; background: var(--steel-300); transition: width .25s var(--out), background-color .25s; }
-.dots .on { width: 20px; background: var(--fill); }
+.dots i { width: 7px; height: 7px; border-radius: 99px; background: var(--steel-300); overflow: hidden; transition: width .25s var(--out); }
+.dots .on { width: 28px; }
+.dots u { display: block; height: 100%; border-radius: 99px; background: var(--fill); transform-origin: left; animation: fill 4.5s linear both; }
+@keyframes fill { from { transform: scaleX(0); } }
+.still .dots u, .papers:has(:focus-visible) .dots u { animation-play-state: paused; }
+@media (hover: hover) { .papers:has(.rail:hover) .dots u { animation-play-state: paused; } }
+@media (prefers-reduced-motion: reduce) { .dots u { animation: none !important; } .railnav .hush { display: none; } }
 .paper1 { position: relative; display: grid; gap: 14px; padding: 16px; border-radius: 20px; background: var(--paper); box-shadow: var(--lift); text-decoration: none; }
 .paper1 b { display: block; font-size: 22px; line-height: 1.2; }
 .paper1 .badge { margin: 0; }

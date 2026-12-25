@@ -208,34 +208,37 @@ export function Password() {
   )
 }
 
-/** The newest papers as a slider: swipe the cards, or use the arrows. The last card opens the whole vault. */
-function Papers({ items }: { items: Item[] }) {
+/** The newest papers as a slider. It moves by itself: the filling dot is the timer, so whatever pauses that animation
+ *  (a finger or pointer on the cards, keyboard focus, the pause button) pauses the slider. The last card opens the whole vault. */
+function Papers() {
+  const { s } = useStore()
+  const { items } = s
   const rail = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState(0)
+  const [held, setHeld] = useState(false)
+  const [paused, setPaused] = useState(false)
   if (items.length === 0) return <div className="papers"><a className="paper1" href="#/add"><span><span><b>Your vault is empty</b><small>Start with the one paper your family would look for first.</small></span><Tile kind="file" /></span></a></div>
   const newest = items.slice(0, 5)
   const count = newest.length + (items.length > newest.length ? 1 : 0)
-  const step = () => { const [a, b] = rail.current!.children as unknown as HTMLElement[]; return b.offsetLeft - a.offsetLeft }
-  const onScroll = () => {
-    const r = rail.current!
-    if (count > 1) setAt(r.scrollLeft + r.clientWidth >= r.scrollWidth - 2 ? count - 1 : Math.round(r.scrollLeft / step()))
-  }
-  const slide = (to: number) => rail.current!.scrollTo({ left: to * step(), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  const step = () => { const [a, b] = rail.current!.children as unknown as HTMLElement[]; return b ? b.offsetLeft - a.offsetLeft : 1 }
+  const slide = (to: number) => rail.current!.scrollTo({ left: (to % count) * step(), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   return (
-    <section className="papers" aria-label="Your newest papers">
-      <div className="rail" ref={rail} onScroll={onScroll}>
-        {newest.map(i => (
-          <a className="paper1" key={i.id} href={'#/item/' + i.id}>
-            <span><span><b>{i.title}</b><small>{i.type}</small></span><Tile kind={i.kind} sealed={i.sealed} /></span>
-            <span><span className={'badge ' + (i.sealed ? 'sealed' : 'smart')}><Icon n={i.sealed ? 'lock' : 'check'} size={14} />{i.sealed ? 'Sealed' : 'Saved'}</span>{i.reminder && <small>Renews {fmt(i.reminder)}</small>}</span>
+    <section className={'papers' + (held || paused ? ' still' : '')} aria-label="Your newest papers">
+      <div className="rail" ref={rail} onScroll={() => setAt(Math.round(rail.current!.scrollLeft / step()))}
+        onTouchStart={() => setHeld(true)} onTouchEnd={() => setHeld(false)} onTouchCancel={() => setHeld(false)}>
+        {newest.map((i, n) => (
+          <a className={`paper1 p-${i.kind}${n === at ? ' now' : ''}`} key={i.id} href={'#/item/' + i.id}>
+            <span><span><b>{i.title}</b><small>{i.type}{i.sealed ? ', sealed' : ''}</small></span><Tile kind={i.kind} sealed={i.sealed} /></span>
+            <span className="meta"><small><Icon n={i.who === 'me' ? 'lock' : 'family'} size={16} /><span>{i.who === 'me' ? 'Only you' : (i.who === 'now' ? 'Now: ' : 'Later: ') + names(s, i.members)}</span></small>{i.reminder && <small><Icon n="clock" size={16} />{inDays(i.reminder)}</small>}</span>
           </a>
         ))}
-        {count > newest.length && <a className="paper1 all" href="#/vault"><b>See all {items.length} papers</b><Icon n="next" /></a>}
+        {count > newest.length && <a className={'paper1 all' + (at === count - 1 ? ' now' : '')} href="#/vault"><b>See all {items.length} papers</b><Icon n="next" /></a>}
       </div>
       {count > 1 && <div className="railnav">
-        <button className="iconbtn" aria-label="Previous paper" disabled={at === 0} onClick={() => slide(at - 1)}><Icon n="back" size={20} /></button>
-        <span className="dots" aria-hidden="true">{Array.from({ length: count }, (_, i) => <i key={i} className={i === at ? 'on' : ''} />)}</span>
-        <button className="iconbtn" aria-label="Next paper" disabled={at === count - 1} onClick={() => slide(at + 1)}><Icon n="next" size={20} /></button>
+        <button className="iconbtn" aria-label="Previous paper" onClick={() => slide(at + count - 1)}><Icon n="back" size={20} /></button>
+        <span className="dots" aria-hidden="true">{Array.from({ length: count }, (_, i) => <i key={i} className={i === at ? 'on' : ''}>{i === at && <u onAnimationEnd={() => slide(at + 1)} />}</i>)}</span>
+        <button className="iconbtn" aria-label="Next paper" onClick={() => slide(at + 1)}><Icon n="next" size={20} /></button>
+        <button className="iconbtn hush" aria-label={paused ? 'Start auto slide' : 'Pause auto slide'} onClick={() => setPaused(!paused)}><Icon n={paused ? 'play' : 'pause'} size={18} /></button>
       </div>}
     </section>
   )
@@ -258,7 +261,7 @@ export function Home() {
         </div>
         <a className="findbar" href="#/vault"><Icon n="search" size={20} />Search your vault</a>
       </div>
-      <Papers items={s.items} />
+      <Papers />
       {s.alert && <a className="banner bad" href="#/alert"><Icon n="alert" /><span><b>Your death has been reported.</b> See who reported it and cancel it.</span></a>}
       {s.family.filter(mustAgree).map(f => <a className="banner bad" key={f.memberId} href="#/f/home"><Icon n="alert" /><span><b>{f.ownerName}'s death has been reported.</b> You are a trusted person. Open this to confirm it.</span></a>)}
       {s.family.length > 0 && <a className="banner" href="#/f/home"><Icon n="family" /><span><b>Shared with you.</b> See what {s.family.map(f => f.ownerName).join(' and ')} shared with you.</span></a>}
