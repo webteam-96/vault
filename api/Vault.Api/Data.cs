@@ -115,6 +115,30 @@ public class ClaimDocument
     public DateTime At { get; set; }
 }
 
+/// <summary>Something a person has invested in. They may show it to an owner who named them as family.</summary>
+public class Investment
+{
+    public Guid Id { get; set; }
+    public Guid OwnerId { get; set; }
+    public required string Kind { get; set; }
+    public required string Name { get; set; }
+    public long Invested { get; set; } // whole rupees
+    /// <summary>What it is worth now, as last typed by its owner. Vault does not look prices up.</summary>
+    public long? Value { get; set; }
+    public string? Date { get; set; }
+    public string? Quantity { get; set; }
+    public string? Note { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>MemberId is the sharer's own place in the other person's family list, so it says who may look.</summary>
+public class InvestmentShare
+{
+    public long Id { get; set; }
+    public Guid InvestmentId { get; set; }
+    public Guid MemberId { get; set; }
+}
+
 /// <summary>A user's display name. Its own table because the name is optional and came after sign-up.</summary>
 public class Profile
 {
@@ -205,6 +229,8 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
     public DbSet<ClaimAgreement> ClaimAgreements => Set<ClaimAgreement>();
     public DbSet<LoanRepayment> LoanRepayments => Set<LoanRepayment>();
     public DbSet<PartnerClient> PartnerClients => Set<PartnerClient>();
+    public DbSet<Investment> Investments => Set<Investment>();
+    public DbSet<InvestmentShare> InvestmentShares => Set<InvestmentShare>();
     public DbSet<ClaimDocument> ClaimDocuments => Set<ClaimDocument>();
 
     public DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -240,6 +266,9 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
         b.Entity<PartnerClient>().HasIndex(p => new { p.PartnerPhone, p.Phone }).IsUnique();
         b.Entity<PartnerClient>().HasIndex(p => p.Phone);
         b.Entity<ClaimDocument>().HasIndex(d => d.ClaimId);
+        b.Entity<Investment>().HasIndex(i => i.OwnerId);
+        b.Entity<InvestmentShare>().HasIndex(s => new { s.InvestmentId, s.MemberId }).IsUnique();
+        b.Entity<InvestmentShare>().HasIndex(s => s.MemberId);
         b.Entity<OtpCode>().HasIndex(c => c.Phone);
         b.Entity<AuditEntry>().HasIndex(a => a.UserId);
         b.Entity<Member>().HasIndex(m => new { m.OwnerId, m.Phone }).IsUnique();

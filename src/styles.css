@@ -984,3 +984,21 @@ small.when { flex: none; font-weight: 600; }
 .access small.when.now, .picks small.when.now { color: var(--ok); }
 .pick { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 44px; cursor: pointer; }
 .picks select { flex: none; width: auto; min-height: 44px; padding-block: 6px; }
+
+/* Investments: one total with its parts, then one card per person. */
+.wealth { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 20px; padding: 20px; border-radius: 22px; background: var(--paper); box-shadow: var(--lift); }
+.wealthsum { display: grid; align-content: center; justify-items: start; gap: 4px; padding: 20px; border-radius: 16px; background: var(--wine); color: #fff; }
+.wealthsum small, .wealthsum > span:not(.gain) { color: #fbe3dd; }
+.wealthsum b { font: 400 38px/1.1 var(--serif); font-variant-numeric: tabular-nums; }
+.gain { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gain.up { color: var(--ok); } .gain.down { color: var(--bad); }
+.wealthsum .gain { padding: 2px 10px; border-radius: 99px; background: #ffffff26; color: #fff; }
+.kinds { display: grid; gap: 10px; align-content: center; margin: 0; }
+.kinds > div { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 15px; }
+.kinds dt { color: var(--muted); } .kinds dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kinds > div > i { grid-column: 1 / -1; height: 6px; border-radius: 99px; background: var(--steel-200); }
+.kinds > div > i > i { display: block; height: 100%; border-radius: inherit; background: var(--fill); }
+.access > header .end { display: grid; justify-items: end; }
+.access .todo li > a > b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.invested { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border-radius: 12px; background: var(--tint); color: var(--steel-700); text-decoration: none; }
+.invested .grow { flex: 1; }

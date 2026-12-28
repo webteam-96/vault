@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
-import { day, fmt, go, names, TODAY, useStore, type FamilyView, type Item, type Member, type Who } from './store'
+import { day, fmt, go, names, rupee, TODAY, useStore, type FamilyView, type Item, type Member, type Who } from './store'
 import * as api from './api'
 import { toBase64 } from './crypto'
 import { Doc, Field, Hold, Icon, Screen, Seal, Tile } from './ui'
+import { sharedTotal } from './money'
 import { changeAccess, matches } from './vault'
 
 const yourName = () => { try { return localStorage.getItem('vault-your-name') ?? '' } catch { return '' } }
@@ -18,6 +19,7 @@ function Person({ m }: { m: Member }) {
   const { s } = useStore()
   const [all, setAll] = useState(false)
   const files = s.items.filter(i => i.who !== 'me' && i.members.includes(m.id)).sort((a, b) => Number(a.who === 'after') - Number(b.who === 'after'))
+  const invested = sharedTotal(s, m.id)
   const now = files.filter(i => i.who === 'now').length, later = files.length - now
   return (
     <section className="panel access" aria-label={m.name}>
@@ -34,6 +36,7 @@ function Person({ m }: { m: Member }) {
         <ul className="todo">{files.slice(0, all ? undefined : FIRST).map(i => <li key={i.id}><a href={'#/item/' + i.id}><Tile kind={i.kind} sealed={i.sealed} /><span className="grow"><b>{i.title}</b><small>{i.type}</small></span><small className={'when ' + i.who}>{i.who === 'now' ? 'Now' : 'Later'}</small></a></li>)}</ul>
         {files.length > FIRST && <button className="textlink" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : `Show ${files.length - FIRST} more`}</button>}
       </>}
+      {invested !== undefined && <a className="invested" href="#/money"><Icon n="chart" size={20} /><span className="grow">Shared investments</span><b>{rupee(invested)}</b></a>}
     </section>
   )
 }
@@ -272,6 +275,7 @@ export function FHome() {
             {now.length === 0 ? <p className="empty">Nothing is shared with you yet.</p> : (
               <div className="tray">{now.map(i => <a className="row" key={i.id} href={'#/f/item/' + i.id}><Doc sealed={i.sealed} /><span className="grow"><b>{i.title}</b><small>{i.type}</small></span><Icon n="next" /></a>)}</div>
             )}
+            {f.claim?.stage !== 'released' && !isOpen(f) && <a className="banner" href="#/money"><Icon n="chart" /><span><b>Share your investments.</b> Let {f.ownerName} see your gold, mutual funds and more.</span></a>}
             {!isOpen(f) && c?.stage !== 'released' && <a className="textlink quiet" href={'#/f/report/' + f.memberId}>Report the death of {f.ownerName}</a>}
           </section>
         )

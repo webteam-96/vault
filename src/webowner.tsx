@@ -14,6 +14,7 @@ const NAV: [path: string, label: string, icon: string, also: string[]][] = [
   ['/vault', 'My vault', 'vault', ['/item']],
   ['/add', 'Add a file', 'plus', ['/photo', '/details', '/who', '/seal', '/saved']],
   ['/loans', 'Loans', 'loans', ['/loan-new', '/loan-sent', '/loan']],
+  ['/money', 'Investments', 'chart', ['/money-new', '/money-item', '/money-edit']],
   ['/family', 'Family', 'family', ['/invite', '/release', '/access']],
   ['/reminders', 'Reminders', 'clock', []],
   ['/f/home', 'Shared with me', 'eye', ['/f/report', '/f/certificate', '/f/claim', '/f/waiting', '/f/released', '/f/item']],
@@ -188,6 +189,7 @@ function OwnerShared() {
             {now.length === 0 ? <p className="hint">Nothing is shared with you yet.</p> : (
               <div className="papergrid">{now.map(i => <a className="papercard" key={i.id} href={'#/f/item/' + i.id}><Tile kind={i.kind} sealed={i.sealed} /><b>{i.title}</b><small>{i.type}</small></a>)}</div>
             )}
+            {f.claim?.stage !== 'released' && !isOpen(f) && <a className="banner" href="#/money"><Icon n="chart" /><span><b>Share your investments.</b> Let {f.ownerName} see your gold, mutual funds and more.</span></a>}
             {!isOpen(f) && c?.stage !== 'released' && <a className="textlink quiet" href={'#/f/report/' + f.memberId}>Report the death of {f.ownerName}</a>}
           </section>
         )

@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import { getLoans, getMe, getMyClaim, getMyPartners, getRelease, signOut, type ApiFamily, type ApiFamilyClaim, type ApiLoan, type OwnerAlert, type PartnerAsk } from './api'
+import { getFamilyInvestments, getInvestments, getLoans, getMe, getMyClaim, getMyPartners, getRelease, signOut, type ApiFamily, type ApiFamilyClaim, type ApiInvestment, type ApiLoan, type OwnerAlert, type PartnerAsk } from './api'
 import { loadFamily, loadVault } from './vault'
 
 // Everything here is the signed-in person's real data from the API. Signed out, it is empty.
@@ -32,6 +32,8 @@ export type State = {
   /** Someone has reported this owner's death and it can still be cancelled. */
   alert?: OwnerAlert
   family: FamilyView[]
+  /** This person's own investments, and what each family member chose to show them. */
+  money: ApiInvestment[]; familyMoney: { memberId: string; items: ApiInvestment[] }[]
   /** Partner firms that asked to see this person's status. */
   partners: PartnerAsk[]
   /** The person's own name, once they have given it (when inviting family or recording a loan). */
@@ -61,7 +63,7 @@ export const fmt = (s?: string) =>
   s ? new Date(s + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
 export const rupee = (n: number) => '₹' + new Intl.NumberFormat('en-IN').format(n)
 
-const empty = (): State => ({ items: [], members: [], loans: [], release: { days: 14, trusted: [] }, family: [], partners: [], draft: {}, lastLoan: '' })
+const empty = (): State => ({ items: [], members: [], loans: [], release: { days: 14, trusted: [] }, family: [], money: [], familyMoney: [], partners: [], draft: {}, lastLoan: '' })
 
 /** A server time (UTC) as a local yyyy-mm-dd. */
 export const day = (utc: string) => new Date(utc.endsWith('Z') ? utc : utc + 'Z').toLocaleDateString('en-CA')
@@ -88,8 +90,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [signedIn, setSignedIn] = useState(false)
   const up = (p: Patch) => setS(s => ({ ...s, ...(typeof p === 'function' ? p(s) : p) }))
   const refresh = async (newId?: string) => {
-    const [vault, rawLoans, release, alert, family, partners, me] = await Promise.all([loadVault(), getLoans(), getRelease(), getMyClaim(), loadFamily(), getMyPartners(), getMe()])
-    setS(st => ({ ...st, ...vault, loans: rawLoans.map(toLoan), release, alert, family, partners, name: me.name ?? undefined, photo: me.photo, phone: me.phone, newId, draft: {} }))
+    const [vault, rawLoans, release, alert, family, partners, me, money, familyMoney] = await Promise.all([loadVault(), getLoans(), getRelease(), getMyClaim(), loadFamily(), getMyPartners(), getMe(), getInvestments(), getFamilyInvestments()])
+    setS(st => ({ ...st, ...vault, loans: rawLoans.map(toLoan), release, alert, family, money, familyMoney, partners, name: me.name ?? undefined, photo: me.photo, phone: me.phone, newId, draft: {} }))
     setSignedIn(true)
   }
   const drop = () => { setSignedIn(false); setS(empty()) }

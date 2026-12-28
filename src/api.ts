@@ -108,6 +108,14 @@ export const getLoans = () => call<ApiLoan[]>('GET', '/loans')
 export const recordLoan = (l: NewLoan) => call<{ id: string; link: string }>('POST', '/loans', l)
 export const setLoanReminder = (id: string, reminder: string | null) => call<void>('PUT', `/loans/${id}/reminder`, { reminder })
 
+export type ApiInvestment = { id: string; kind: string; name: string; invested: number; value: number | null; date: string | null; quantity: string | null; note: string | null; updatedAt: string; shared: string[] }
+export type NewInvestment = Omit<ApiInvestment, 'id' | 'updatedAt'>
+export const getInvestments = () => call<ApiInvestment[]>('GET', '/investments')
+/** What this person's family members chose to show them. */
+export const getFamilyInvestments = () => call<{ memberId: string; items: ApiInvestment[] }[]>('GET', '/investments/family')
+export const saveInvestment = (i: NewInvestment, id?: string) => call<{ id: string } | undefined>(id ? 'PUT' : 'POST', '/investments' + (id ? '/' + id : ''), i)
+export const deleteInvestment = (id: string) => call<void>('DELETE', `/investments/${id}`)
+
 // The other person's side: no session, only the link.
 export type LinkLoan = { ownerName: string; person: string; dir: 'lent' | 'borrowed'; amount: number; date: string; note: string | null; status: ApiLoan['status']; phone: string }
 const l = (link: string) => '/l/' + encodeURIComponent(link)

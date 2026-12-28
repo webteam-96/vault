@@ -1395,3 +1395,86 @@ public class LeftoverTests
         Assert.Equal(HttpStatusCode.Forbidden, (await sunita.GetAsync($"/api/review/claims/{id}/documents/{listed.GetProperty("id").GetInt64()}")).StatusCode);
     }
 }
+
+public class InvestmentTests
+{
+    private static object Gold(object? shared = null, long invested = 200000, string kind = "Gold or silver", string? date = "2025-11-01", string name = "Gold coins") =>
+        new { kind, name, invested, value = 260000, date, quantity = "20 grams", note = "In the locker", shared = shared ?? Array.Empty<string>() };
+
+    /// <summary>A father who has his son in his family list, and the son, signed in.</summary>
+    private static async Task<(HttpClient father, HttpClient son, string link)> Family(Api api)
+    {
+        var father = await api.Owner("9822011223");
+        var r = await father.PostAsJsonAsync("/api/members", new { name = "Aarav", relation = "Son", phone = "9822044556" });
+        return (father, await api.Owner("9822044556"), (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!);
+    }
+    private static async Task<JsonElement[]> Get(HttpClient c, string path) => (await c.GetFromJsonAsync<JsonElement[]>(path))!;
+
+    [Fact]
+    public async Task A_son_shows_an_investment_to_his_father_and_can_stop()
+    {
+        using var api = new Api();
+        var (father, son, link) = await Family(api);
+        var id = (await (await son.PostAsJsonAsync("/api/investments", Gold())).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        Assert.Empty(await Get(father, "/api/investments/family")); // private until he says so
+
+        Assert.Equal(HttpStatusCode.NoContent, (await son.PutAsJsonAsync($"/api/investments/{id}", Gold(new[] { link }))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await son.PutAsJsonAsync($"/api/investments/{id}", Gold(new[] { link }, 210000))).StatusCode); // saving again keeps the share
+        var seen = Assert.Single(await Get(father, "/api/investments/family"));
+        Assert.Equal(link, seen.GetProperty("memberId").GetString());
+        var item = Assert.Single(seen.GetProperty("items").EnumerateArray());
+        Assert.Equal(210000, item.GetProperty("invested").GetInt64());
+        Assert.Equal(link, Assert.Single(Assert.Single(await Get(son, "/api/investments")).GetProperty("shared").EnumerateArray()).GetString());
+        Assert.Empty(await Get(father, "/api/investments")); // it is not his own
+
+        await son.PutAsJsonAsync($"/api/investments/{id}", Gold());
+        Assert.Empty(await Get(father, "/api/investments/family"));
+    }
+
+    [Fact]
+    public async Task Only_the_person_who_added_it_can_change_or_delete_it()
+    {
+        using var api = new Api();
+        var (father, son, link) = await Family(api);
+        var id = (await (await son.PostAsJsonAsync("/api/investments", Gold(new[] { link }))).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.NotFound, (await father.PutAsJsonAsync($"/api/investments/{id}", Gold())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await father.DeleteAsync($"/api/investments/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await son.DeleteAsync($"/api/investments/{id}")).StatusCode);
+        Assert.Empty(await Get(father, "/api/investments/family"));
+    }
+
+    [Fact]
+    public async Task It_cannot_be_shown_to_a_stranger_or_on_someone_elses_behalf()
+    {
+        using var api = new Api();
+        var (father, _, link) = await Family(api);
+        var stranger = await api.Owner("9822077889");
+        Assert.Equal(HttpStatusCode.BadRequest, (await stranger.PostAsJsonAsync("/api/investments", Gold(new[] { link }))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await father.PostAsJsonAsync("/api/investments", Gold(new[] { link }))).StatusCode);
+        Assert.Empty(await Get(stranger, "/api/investments/family"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.CreateClient().GetAsync("/api/investments/family")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Wrong_details_are_refused()
+    {
+        using var api = new Api();
+        var son = await api.Owner();
+        foreach (var bad in new[] { Gold(kind: "Lottery"), Gold(invested: 0), Gold(invested: 2_000_000_000), Gold(date: "2026-12-12"), Gold(date: "soon"), Gold(name: "  ") })
+            Assert.Equal(HttpStatusCode.BadRequest, (await son.PostAsJsonAsync("/api/investments", bad)).StatusCode);
+        Assert.Empty(await Get(son, "/api/investments"));
+        Assert.Equal(HttpStatusCode.Created, (await son.PostAsJsonAsync("/api/investments", Gold(date: "2026-12-10"))).StatusCode); // today is allowed
+    }
+
+    [Fact]
+    public async Task Deleting_an_account_removes_its_investments_from_the_family_view()
+    {
+        using var api = new Api();
+        var (father, son, link) = await Family(api);
+        await son.PostAsJsonAsync("/api/investments", Gold(new[] { link }));
+        var code = (await (await son.PostAsync("/api/me/delete-code", null)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("devCode").GetString();
+        Assert.Equal(HttpStatusCode.NoContent, (await son.PostAsJsonAsync("/api/me/delete", new { code })).StatusCode);
+        Assert.Empty(await Get(father, "/api/investments/family"));
+        Assert.Empty(await Get(await api.Owner("9822044556"), "/api/investments"));
+    }
+}

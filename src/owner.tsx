@@ -7,6 +7,7 @@ import { DEMO, NO_SMS, putName, answerPartner, deleteAccount, deleteItem, getKey
 import { Face, PhotoField } from './photo'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
+import { allTotal } from './money'
 import { DOCS, keep, opened, shownFields, TYPES, type Values } from './doctypes'
 import { DEMO as SAMPLE, openDemo, renewPassword } from './demo'
 const DEMO_PHONE = SAMPLE.phone
@@ -271,6 +272,7 @@ export function Home() {
         <span><small>You owe</small><b><Count to={sum('borrowed')} /></b></span>
         {waiting > 0 && <em>{waiting} {waiting === 1 ? 'loan is' : 'loans are'} waiting for an answer</em>}
       </a>
+      <a className="tray row" href="#/money"><Icon n="chart" /><span className="grow"><b>Investments</b><small>{allTotal(s) ? `${rupee(allTotal(s))}, you and your family` : 'Gold, mutual funds, shares and more'}</small></span><Icon n="next" /></a>
       <div className="headrow"><h2>Coming up</h2><a href="#/reminders">See all</a></div>
       {next.length === 0 ? <p className="empty">Nothing coming up. Add a renewal date to a file or a loan and we will remind you in good time.</p> : (
         <div className="tray">

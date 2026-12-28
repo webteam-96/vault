@@ -21,6 +21,7 @@ type Loan = {
   id: string; ownerId: string; ownerName: string; dir: string; person: string; phone: string; amount: number; date: string; note: string | null
   link: string; status: string; dispute: string | null; reminder: string | null; createdAt: string; answeredAt: string | null; repaidAt: string | null
 }
+type Investment = { id: string; ownerId: string; kind: string; name: string; invested: number; value: number | null; date: string | null; quantity: string | null; note: string | null; updatedAt: string; shared: string[] }
 type Claim = {
   id: string; ownerId: string; memberId: string; dateOfDeath: string; certName: string; certType: string; cert: string; raisedAt: string; reviewAt: string
   status: string; certVerified: boolean; needsMore: boolean; releaseAt: string | null; paused: boolean
@@ -32,6 +33,8 @@ type Db = {
   members: Member[]; items: Item[]; loans: Loan[]; release: Record<string, { days: number; trusted: string[] }>; claims: Claim[]; clients: Client[]; n: number
   named?: boolean // the sample clients' names are filled in; see load()
   shared?: boolean // the extra papers shared with the sample owner are in; see addShared()
+  money?: Investment[]
+  moneySeeded?: boolean // see addMoney()
 }
 
 const KEY = 'vault-demo-3' // the number changes when the sample data does, so old browsers start again
@@ -69,6 +72,29 @@ function addShared(db: Db) {
   const suman: Member = { id: id(), ownerId: sushila.id, name: 'Suman Patil', relation: 'Daughter', phone: '9822000014' }
   db.users.push(sushila); db.members.push(mahesh, suman); db.release[sushila.id] = { days: 14, trusted: [mahesh.id, suman.id] }
   share(sushila, mahesh, [['Health insurance card', 'Insurance policy', 'Show this card at the hospital desk.'], ['Bank locker details', 'Bank or investment', 'The locker key is with the family jeweller’s box.']])
+}
+
+/** The sample owner's family with investments to look at. It waits until the owner has added the family (src/demo.ts). */
+function addMoney(db: Db) {
+  const mahesh = db.users.find(u => u.phone === '9811100031')
+  const family = db.members.filter(m => m.ownerId === mahesh?.id)
+  if (db.moneySeeded || !mahesh || !['9811100002', '9811100003', '9811100004'].every(p => family.some(m => m.phone === p))) return
+  db.moneySeeded = true
+  if (!family.some(m => m.phone === '9822000013')) { const m = { id: id(), ownerId: mahesh.id, name: 'Sushila Joshi', relation: 'Mother', phone: '9822000013' }; db.members.push(m); family.push(m) }
+  const put = (phone: string, rows: [kind: string, name: string, invested: number, value: number, boughtDaysAgo: number, quantity?: string][]) => {
+    const m = family.find(x => x.phone === phone)!
+    let u = db.users.find(x => x.phone === phone)
+    if (!u) db.users.push(u = { id: id(), phone, name: m.name })
+    for (const [kind, name, invested, value, ago, quantity] of rows) (db.money ??= []).push({
+      id: id(), ownerId: u.id, kind, name, invested, value, date: dateIn(-ago), quantity: quantity ?? null, note: null, updatedAt: iso(-3), shared: phone === mahesh.phone ? [] : [m.id],
+    })
+  }
+  put('9811100003', [['Gold or silver', 'Gold coins', 180000, 236000, 540, '24 grams'], ['Mutual fund', 'Nifty index fund', 240000, 291000, 900, '1,120 units'], ['Shares', 'Bank and IT shares', 95000, 88000, 300, '64 shares']])
+  put('9811100002', [['Gold or silver', 'Gold bangles', 320000, 465000, 2100, '46 grams'], ['Fixed deposit', 'Bank fixed deposit', 300000, 318500, 330], ['PPF, EPF or NPS', 'PPF account', 450000, 612000, 2900]])
+  put('9822000013', [['Fixed deposit', 'Senior citizen deposit', 500000, 541000, 400], ['Gold or silver', 'Gold chain', 60000, 142000, 5200, '14 grams']])
+  const own = (kind: string, name: string, invested: number, value: number, ago: number, quantity: string | null = null) =>
+    db.money!.push({ id: id(), ownerId: mahesh.id, kind, name, invested, value, date: dateIn(-ago), quantity, note: null, updatedAt: iso(-3), shared: [] })
+  own('Mutual fund', 'Large cap fund', 400000, 528000, 1500, '2,310 units'); own('Property', 'Shop, Laxmi Road', 3500000, 5200000, 4300)
 }
 
 function seed(): Db {
@@ -195,6 +221,22 @@ function accessProblem(c: Ctx, who: unknown, members: Access[] = []) {
   if (!members.every(m => c.d.members.some(x => x.id === m.id && x.ownerId === c.me.id))) no(400, 'One of these people is not in your family list.')
 }
 
+const KINDS = ['Gold or silver', 'Mutual fund', 'Shares', 'Fixed deposit', 'PPF, EPF or NPS', 'Property', 'Other']
+/** The same checks as the server's InvestmentsController. */
+function investment({ d, me, b }: Ctx) {
+  const name = String(b.name ?? '').trim(), quantity = String(b.quantity ?? '').trim(), note = String(b.note ?? '').trim(), shared: string[] = b.shared ?? []
+  if (!KINDS.includes(b.kind)) no(400, 'Choose what kind of investment it is.')
+  if (!name || name.length > 80) no(400, 'Enter a name for this investment.')
+  if (!(b.invested >= 1 && b.invested <= 1e9)) no(400, 'Enter the amount invested in rupees.')
+  if (b.value != null && !(b.value >= 0 && b.value <= 1e9)) no(400, 'Enter the value today in rupees.')
+  if (b.date != null && (!isDate(b.date) || b.date > dateIn())) no(400, 'Enter the date of the investment. It cannot be in the future.')
+  if (quantity.length > 40) no(400, 'Keep the quantity under 40 characters.')
+  if (note.length > 500) no(400, 'Keep the note under 500 characters.')
+  if (new Set(shared).size !== shared.length) no(400, 'A person is listed twice.')
+  if (!shared.every(x => d.members.some(m => m.id === x && m.phone === me.phone))) no(400, 'One of these people has not added you to their family.')
+  return { kind: b.kind as string, name, invested: Number(b.invested), value: b.value == null ? null : Number(b.value), date: (b.date ?? null) as string | null, quantity: quantity || null, note: note || null, updatedAt: iso(), shared }
+}
+
 const routes: Route[] = [
   // Sign-in
   ['POST', /^\/auth\/otp$/, ({ d, b }) => isMobile(b.phone) ? issue(d, b.phone) : no(400, 'Enter a 10-digit Indian mobile number.'), true],
@@ -221,7 +263,8 @@ const routes: Route[] = [
     check(d, 'delete:' + me.id, b.code)
     if (d.claims.some(c => c.ownerId === me.id && c.status === 'open')) { save(); no(409, 'Someone has reported your death. Cancel that claim before deleting your account.') }
     const gone = <T extends { ownerId: string }>(rows: T[]) => rows.filter(r => r.ownerId !== me.id)
-    d.claims = gone(d.claims); d.items = gone(d.items); d.members = gone(d.members); d.loans = gone(d.loans)
+    d.claims = gone(d.claims); d.items = gone(d.items); d.members = gone(d.members); d.loans = gone(d.loans); d.money = gone(d.money ?? [])
+    for (const i of d.money) i.shared = i.shared.filter(x => d.members.some(m => m.id === x))
     delete d.release[me.id]
     d.clients = d.clients.filter(p => p.phone !== me.phone)
     d.users = d.users.filter(u => u.id !== me.id)
@@ -231,7 +274,7 @@ const routes: Route[] = [
   // Family members
   ['GET', /^\/members$/, ({ d, me }) => d.members.filter(m => m.ownerId === me.id).map(m => {
     const pk = (d.users.find(u => u.phone === m.phone)?.keyBundle?.identity as { publicKey?: unknown } | undefined)?.publicKey ?? null
-    return { id: m.id, name: m.name, relation: m.relation, phone: m.phone, joined: !!pk, publicKey: pk }
+    return { id: m.id, name: m.name, relation: m.relation, phone: m.phone, joined: !!pk || (d.money ?? []).some(x => x.shared.includes(m.id)), publicKey: pk }
   })],
   ['POST', /^\/members$/, ({ d, me, b }) => {
     const name = String(b.name ?? '').trim(), relation = String(b.relation ?? '').trim()
@@ -309,6 +352,14 @@ const routes: Route[] = [
   }],
   ['PUT', new RegExp(`^/loans/${ID}/repaid$`), ({ d, me, a, b }) => { const l = mine(d.loans, me, a[0]); l.repaidAt = b.repaid ? l.repaidAt ?? iso() : null }],
   ['DELETE', new RegExp(`^/loans/${ID}$`), ({ d, me, a }) => { const l = mine(d.loans, me, a[0]); d.loans = d.loans.filter(x => x !== l) }],
+
+  // Investments
+  ['GET', /^\/investments$/, ({ d, me }) => (d.money ?? []).filter(i => i.ownerId === me.id).sort((x, y) => y.updatedAt.localeCompare(x.updatedAt)).map(({ ownerId, ...i }) => i)],
+  ['GET', /^\/investments\/family$/, ({ d, me }) => d.members.filter(m => m.ownerId === me.id)
+    .map(m => ({ memberId: m.id, items: (d.money ?? []).filter(i => i.shared.includes(m.id)).map(({ ownerId, ...i }) => ({ ...i, shared: [] })) })).filter(f => f.items.length)],
+  ['POST', /^\/investments$/, c => { const i = { id: id(), ownerId: c.me.id, ...investment(c) }; (c.d.money ??= []).push(i); return { id: i.id } }],
+  ['PUT', new RegExp(`^/investments/${ID}$`), c => { Object.assign(mine(c.d.money ?? [], c.me, c.a[0]), investment(c)) }],
+  ['DELETE', new RegExp(`^/investments/${ID}$`), ({ d, me, a }) => { const i = mine(d.money ?? [], me, a[0]); d.money = d.money!.filter(x => x !== i) }],
 
   // The other person's side of a loan: no account, only the link
   ['GET', new RegExp(`^/l/${ID}$`), ({ d, a }) => {
@@ -489,6 +540,7 @@ export async function handle(method: string, path: string, body: unknown, token:
       const me = d.users.find(u => u.id === d.sessions[token])
       if (!open && !me) return json(null, 401)
       if (method === 'DELETE' && path === '/auth/session') delete d.sessions[token]
+      addMoney(d)
       const out = run({ d, me: me!, b: (body ?? {}) as B, a: hit.slice(1).map(decodeURIComponent) })
       if (method !== 'GET') save()
       return out instanceof Uint8Array ? new Response(out as BodyInit) : out === undefined ? new Response(null, { status: 204 }) : json(out, 200)

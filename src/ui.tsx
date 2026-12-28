@@ -12,6 +12,7 @@ const P: Record<string, string> = {
   loans: 'M7 5h10 M7 9h10 M7 5c6 0 6 8 0 8l7 7',
   family: 'M9 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6 M3 20c0-4 3-6 6-6s6 2 6 6 M17 11a2.5 2.5 0 1 0 0-5 M16 14c3 0 5 2 5 6',
   plus: 'M12 5v14 M5 12h14',
+  chart: 'M4 4v16h16 M8 16v-4 M12 16V8 M16 16v-6 M20 16V5',
   bell: 'M6 17v-6a6 6 0 0 1 12 0v6l2 2H4z M10 21h4',
   camera: 'M4 8h4l2-3h4l2 3h4v11H4z M12 17a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7',
   file: 'M6 3h8l4 4v14H6z M14 3v4h4',

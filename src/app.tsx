@@ -5,6 +5,7 @@ import { Icon, Screen, Seal } from './ui'
 import { DEMO, restoreSession } from './api'
 import * as O from './owner'
 import * as L from './loans'
+import * as M from './money'
 import * as F from './family'
 import * as W from './web'
 import { OwnerDash, WEB_PAGES } from './webowner'
@@ -41,6 +42,10 @@ const ROUTES: Route[] = [
   { n: 17, path: '/loan-new', title: 'Record a loan', role: 'Owner', el: () => <L.LoanNew /> },
   { n: 18, path: '/loan-sent', title: 'Loan sent for confirmation', role: 'Owner', el: () => <L.LoanSent /> },
   { n: 19, path: '/loan', nav: '/loan/l1', title: 'Loan detail', role: 'Owner', el: id => <L.LoanDetail id={id} /> },
+  { path: '/money-item', title: 'Investment', role: 'Owner', el: id => <M.MoneyItem id={id} /> },
+  { path: '/money-edit', title: 'Edit investment', role: 'Owner', el: id => <M.MoneyForm key={id} id={id} /> },
+  { path: '/money-new', title: 'Add an investment', role: 'Owner', el: () => <M.MoneyForm /> },
+  { path: '/money', title: 'Investments', role: 'Owner', el: () => <M.Money /> },
   { n: 20, path: '/reminders', title: 'Reminders', role: 'Owner', el: () => <O.Reminders /> },
   { n: 28, path: '/alert', title: 'Death reported alert', role: 'Owner', el: () => <F.Alert /> },
   { n: 29, path: '/cancelled', title: 'Claim cancelled', role: 'Owner', el: () => <F.Cancelled /> },
