@@ -1,44 +1,111 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
-import { day, fmt, go, names, TODAY, useStore, type FamilyView } from './store'
+import { day, fmt, go, names, TODAY, useStore, type FamilyView, type Item, type Member, type Who } from './store'
 import * as api from './api'
 import { toBase64 } from './crypto'
-import { Doc, Field, Hold, Icon, Screen, Seal } from './ui'
+import { Doc, Field, Hold, Icon, Screen, Seal, Tile } from './ui'
+import { changeAccess, matches } from './vault'
 
 const yourName = () => { try { return localStorage.getItem('vault-your-name') ?? '' } catch { return '' } }
 const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
 
 // Owner side
 
-/** What one person can see. "Later" is when Vault releases it; the release settings are on the same page. */
-const Shares = ({ now, later }: { now: number; later: number }) => (
-  <span className="shares">
-    {now > 0 && <span className="pill confirmed">{now} shared now</span>}
-    {later > 0 && <span className="pill info">{later} kept for later</span>}
-    {now + later === 0 && <small>No papers shared yet</small>}
-  </span>
-)
+const FIRST = 4 // files shown on a person's card before "Show more"
+
+/** One person, with the files they can open. "Later" is when Vault releases them. */
+function Person({ m }: { m: Member }) {
+  const { s } = useStore()
+  const [all, setAll] = useState(false)
+  const files = s.items.filter(i => i.who !== 'me' && i.members.includes(m.id)).sort((a, b) => Number(a.who === 'after') - Number(b.who === 'after'))
+  const now = files.filter(i => i.who === 'now').length, later = files.length - now
+  return (
+    <section className="panel access" aria-label={m.name}>
+      <header>
+        <span className="initials" aria-hidden="true">{m.name.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}</span>
+        <span className="grow"><b>{m.name}</b><small>{m.relation}{m.joined ? '' : ', not joined yet'}</small></span>
+        <a className="btn ghost small" href={'#/access/' + m.id} aria-label={'Give access to ' + m.name}>Give access</a>
+      </header>
+      {files.length === 0 ? <p className="hint">No files shared yet.</p> : <>
+        <span className="shares">
+          {now > 0 && <span className="pill confirmed">{now} shared now</span>}
+          {later > 0 && <span className="pill info">{later} kept for later</span>}
+        </span>
+        <ul className="todo">{files.slice(0, all ? undefined : FIRST).map(i => <li key={i.id}><a href={'#/item/' + i.id}><Tile kind={i.kind} sealed={i.sealed} /><span className="grow"><b>{i.title}</b><small>{i.type}</small></span><small className={'when ' + i.who}>{i.who === 'now' ? 'Now' : 'Later'}</small></a></li>)}</ul>
+        {files.length > FIRST && <button className="textlink" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : `Show ${files.length - FIRST} more`}</button>}
+      </>}
+    </section>
+  )
+}
 
 export function Family() {
   const { s } = useStore()
-  const count = (id: string, who: string) => s.items.filter(i => i.who === who && i.members.includes(id)).length
   return (
     <Screen title="Family members" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}>
-      {s.members.length === 0 && <p className="empty">No one here yet. Add the people you would want to have your papers, now or later.</p>}
-      <div className="tray">
-        {s.members.map(m => (
-          <div className="row" key={m.id}>
-            <span className="initials" aria-hidden="true">{m.name.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}</span>
-            <span className="grow"><b>{m.name}</b><small>{m.relation}{m.joined ? '' : ', not joined yet'}</small><Shares now={count(m.id, 'now')} later={count(m.id, 'after')} /></span>
-          </div>
-        ))}
-      </div>
+      {s.members.length === 0 && <p className="empty">No one here yet. Add the people you would want to have your files, now or later.</p>}
+      <div className="people">{s.members.map(m => <Person key={m.id} m={m} />)}</div>
       <h2>Release settings</h2>
       <a className="tray row" href="#/release">
         <Icon n="clock" />
         <span className="grow"><b>{s.release.days}-day waiting period</b><small>{s.release.trusted.length ? `Trusted: ${names(s, s.release.trusted)}. 2 must agree.` : 'No trusted people picked yet. Nothing can be released until you pick them.'}</small></span>
         <Icon n="next" />
       </a>
+    </Screen>
+  )
+}
+
+/** Every file on one page, to give one person access or take it away. A file has one timing for everyone who sees it. */
+export function Access({ id }: { id: string }) {
+  const { s, refresh } = useStore()
+  const m = s.members.find(x => x.id === id)
+  const has = (i: Item) => i.who !== 'me' && i.members.includes(id)
+  const [set, setSet] = useState<Record<string, Who>>({}) // only what was changed: 'me' takes access away
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  if (!m) return <Screen title="Give access" back="/family"><p className="empty">We could not find this person.</p></Screen>
+  const first = m.name.split(' ')[0]
+  const others = (i: Item) => i.who === 'me' ? [] : i.members.filter(x => x !== id)
+  const on = (i: Item) => (i.id in set ? set[i.id] !== 'me' : has(i))
+  const put = (i: Item, to?: Who) => setSet(({ [i.id]: _, ...rest }) => (to ? { ...rest, [i.id]: to } : rest))
+  const flip = (i: Item) => on(i) ? put(i, has(i) ? 'me' : undefined) : put(i, has(i) ? undefined : others(i).length ? i.who : 'now')
+  const changed = s.items.filter(i => i.id in set)
+  const save = async () => {
+    setBusy(true); setErr('')
+    try {
+      for (const i of changed) {
+        const ids = set[i.id] === 'me' ? others(i) : [...others(i), id]
+        await changeAccess(i, !ids.length ? 'me' : set[i.id] === 'me' ? i.who : set[i.id], ids, s.members)
+      }
+      await refresh()
+      go('/family')
+    } catch (e) { setErr((e as Error).message); setSet({}); setBusy(false); await refresh().catch(() => {}) } // show what was saved before it failed
+  }
+  const shown = s.items.filter(i => matches(i, q))
+  return (
+    <Screen title={`Files ${first} can open`} back="/family"
+      foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={!changed.length || busy} onClick={save}>{busy ? 'Saving…' : changed.length ? `Save ${changed.length} ${changed.length === 1 ? 'change' : 'changes'}` : 'Save'}</button></>}>
+      <p>Tick a file to give {first} access. Untick it to take access away.</p>
+      {!m.joined && <p className="hint">{first} has not joined Vault yet. They can open these files after they sign up with their mobile number.</p>}
+      {s.items.length === 0 && <p className="empty">Your vault is empty. <a href="#/add">Add a file</a> first.</p>}
+      {s.items.length > 6 && <label className="search"><Icon n="search" size={18} /><input type="search" placeholder="Search your files" aria-label="Search your files" value={q} onChange={e => setQ(e.target.value)} /></label>}
+      {s.items.length > 0 && shown.length === 0 && <p className="empty">No files match.</p>}
+      <div className="tray picks">
+        {shown.map(i => {
+          const with_ = others(i), yes = on(i), when = i.id in set && set[i.id] !== 'me' ? set[i.id] : i.who
+          return (
+            <div className="row" key={i.id}>
+              <label className="grow pick">
+                <input type="checkbox" checked={yes} disabled={busy} onChange={() => flip(i)} />
+                <span className="grow"><b>{i.title}</b><small>{with_.length ? `Also with ${names(s, with_)}` : yes ? `Only ${first}` : 'Only you'}</small></span>
+              </label>
+              {yes && (with_.length ? <small className={'when ' + when}>{when === 'now' ? 'Now' : 'Later'}</small>
+                : <select aria-label={`When ${first} can open ${i.title}`} disabled={busy} value={when} onChange={e => put(i, has(i) && e.target.value === i.who ? undefined : e.target.value as Who)}><option value="now">Now</option><option value="after">Later</option></select>)}
+            </div>
+          )
+        })}
+      </div>
+      <p className="hint">Later means after your death, when Vault releases it. To change the time of a file that others also have, open the file and tap Give access.</p>
     </Screen>
   )
 }

@@ -12,9 +12,9 @@ import { Dash, initials, Kpi, Notes, useRead, type Nav, type Note } from './web'
 const NAV: [path: string, label: string, icon: string, also: string[]][] = [
   ['/home', 'Overview', 'home', []],
   ['/vault', 'My vault', 'vault', ['/item']],
-  ['/add', 'Add a paper', 'plus', ['/photo', '/details', '/who', '/seal', '/saved']],
+  ['/add', 'Add a file', 'plus', ['/photo', '/details', '/who', '/seal', '/saved']],
   ['/loans', 'Loans', 'loans', ['/loan-new', '/loan-sent', '/loan']],
-  ['/family', 'Family', 'family', ['/invite', '/release']],
+  ['/family', 'Family', 'family', ['/invite', '/release', '/access']],
   ['/reminders', 'Reminders', 'clock', []],
   ['/f/home', 'Shared with me', 'eye', ['/f/report', '/f/certificate', '/f/claim', '/f/waiting', '/f/released', '/f/item']],
 ]
@@ -51,10 +51,10 @@ function OwnerHome() {
   const urgent = notesOf(s).filter(n => /^(alert|agree|partner):/.test(n.id))
   return (
     <main>
-      <div className="pagehead"><h1>Overview</h1><span className="pair"><a className="btn small" href="#/add">Add a paper</a><a className="btn ghost small" href="#/loan-new">Record a loan</a></span></div>
+      <div className="pagehead"><h1>Overview</h1><span className="pair"><a className="btn small" href="#/add">Add a file</a><a className="btn ghost small" href="#/loan-new">Record a loan</a></span></div>
       {urgent.map(n => <button key={n.id} className={'banner' + (n.icon === 'alert' ? ' bad' : '')} onClick={n.go}><Icon n={n.icon} /><span><b>{n.title}.</b> {n.sub}.</span></button>)}
       <div className="kpis">
-        <Kpi label="Papers" value={s.items.length} sub={`${s.items.filter(i => i.sealed).length} sealed`} icon="vault" onClick={() => go('/vault')} />
+        <Kpi label="Files" value={s.items.length} sub={`${s.items.filter(i => i.sealed).length} sealed`} icon="vault" onClick={() => go('/vault')} />
         <Kpi label="You have lent" value={rupee(owed(s, 'lent'))} sub="Not repaid yet" icon="loans" onClick={() => go('/loans')} />
         <Kpi label="You owe" value={rupee(owed(s, 'borrowed'))} sub="Not repaid yet" icon="loans" onClick={() => go('/loans')} />
         <Kpi label="Family" value={s.members.length} sub={`${s.release.trusted.length} trusted`} icon="family" onClick={() => go('/family')} />
@@ -66,7 +66,7 @@ function OwnerHome() {
             : <p className="hint">Nothing coming up.</p>}
         </section>
         <section className="panel">
-          <div className="headrow"><h2>Newest papers</h2><a href="#/vault">See all</a></div>
+          <div className="headrow"><h2>Newest files</h2><a href="#/vault">See all</a></div>
           {s.items.length ? <ul className="todo">{s.items.slice(0, 5).map(i => <li key={i.id}><a href={'#/item/' + i.id}><Tile kind={i.kind} sealed={i.sealed} /><span className="grow"><b>{i.title}</b><small>{whoText(s, i)}</small></span></a></li>)}</ul>
             : <p className="hint">Your vault is empty.</p>}
         </section>
@@ -86,7 +86,7 @@ function OwnerAdd() {
   const [over, setOver] = useState(false)
   return (
     <main>
-      <div className="pagehead"><h1>Add an item</h1></div>
+      <div className="pagehead"><h1>Add a file</h1></div>
       <p role="alert" className="err">{err}</p>
       <div className="addgrid">
         <label className={'dropzone' + (over ? ' over' : '')}
@@ -178,7 +178,7 @@ function OwnerShared() {
               <span className="initials">{initials(f.ownerName)}</span>
               <span className="grow"><h2>{f.ownerName}</h2><small>You are their {f.relation.toLowerCase()}</small></span>
               {f.trusted && <span className="pill confirmed"><Icon n="check" size={14} />Trusted person</span>}
-              <span className="pill info">{now.length} {now.length === 1 ? 'paper' : 'papers'}</span>
+              <span className="pill info">{now.length} {now.length === 1 ? 'file' : 'files'}</span>
             </header>
             {c?.paused && <Paused />}
             {mustAgree(f) && <Agree f={f} />}

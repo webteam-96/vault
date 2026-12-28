@@ -7,6 +7,7 @@ import { DEMO, NO_SMS, putName, answerPartner, deleteAccount, deleteItem, getKey
 import { Face, PhotoField } from './photo'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
+import { DOCS, keep, opened, shownFields, TYPES, type Values } from './doctypes'
 import { DEMO as SAMPLE, openDemo, renewPassword } from './demo'
 const DEMO_PHONE = SAMPLE.phone
 
@@ -216,13 +217,13 @@ function Papers() {
   const rail = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState(0)
   const [held, setHeld] = useState(false)
-  if (items.length === 0) return <div className="papers"><a className="paper1" href="#/add"><span><span><b>Your vault is empty</b><small>Start with the one paper your family would look for first.</small></span><Tile kind="file" /></span></a></div>
+  if (items.length === 0) return <div className="papers"><a className="paper1" href="#/add"><span><span><b>Your vault is empty</b><small>Start with the one file your family would look for first.</small></span><Tile kind="file" /></span></a></div>
   const newest = items.slice(0, 5)
   const count = newest.length + (items.length > newest.length ? 1 : 0)
   const step = () => { const [a, b] = rail.current!.children as unknown as HTMLElement[]; return b ? b.offsetLeft - a.offsetLeft : 1 }
   const slide = (to: number) => rail.current!.scrollTo({ left: (to % count) * step(), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   return (
-    <section className={'papers' + (held ? ' still' : '')} aria-label="Your newest papers">
+    <section className={'papers' + (held ? ' still' : '')} aria-label="Your newest files">
       <div className="rail" ref={rail} onScroll={() => setAt(Math.round(rail.current!.scrollLeft / step()))}
         onTouchStart={() => setHeld(true)} onTouchEnd={() => setHeld(false)} onTouchCancel={() => setHeld(false)}>
         {newest.map((i, n) => (
@@ -231,12 +232,12 @@ function Papers() {
             <span className="meta"><small><Icon n={i.who === 'me' ? 'lock' : 'family'} size={16} /><span>{i.who === 'me' ? 'Only you' : (i.who === 'now' ? 'Now: ' : 'Later: ') + names(s, i.members)}</span></small>{i.reminder && <small><Icon n="clock" size={16} />{inDays(i.reminder)}</small>}</span>
           </a>
         ))}
-        {count > newest.length && <a className={'paper1 all' + (at === count - 1 ? ' now' : '')} href="#/vault"><b>See all {items.length} papers</b><Icon n="next" /></a>}
+        {count > newest.length && <a className={'paper1 all' + (at === count - 1 ? ' now' : '')} href="#/vault"><b>See all {items.length} files</b><Icon n="next" /></a>}
       </div>
       {count > 1 && <div className="railnav">
-        <button className="iconbtn" aria-label="Previous paper" onClick={() => slide(at + count - 1)}><Icon n="back" size={20} /></button>
+        <button className="iconbtn" aria-label="Previous file" onClick={() => slide(at + count - 1)}><Icon n="back" size={20} /></button>
         <span className="dots" aria-hidden="true">{Array.from({ length: count }, (_, i) => <i key={i} className={i === at ? 'on' : ''}>{i === at && <u onAnimationEnd={() => slide(at + 1)} />}</i>)}</span>
-        <button className="iconbtn" aria-label="Next paper" onClick={() => slide(at + 1)}><Icon n="next" size={20} /></button>
+        <button className="iconbtn" aria-label="Next file" onClick={() => slide(at + 1)}><Icon n="next" size={20} /></button>
       </div>}
     </section>
   )
@@ -271,7 +272,7 @@ export function Home() {
         {waiting > 0 && <em>{waiting} {waiting === 1 ? 'loan is' : 'loans are'} waiting for an answer</em>}
       </a>
       <div className="headrow"><h2>Coming up</h2><a href="#/reminders">See all</a></div>
-      {next.length === 0 ? <p className="empty">Nothing coming up. Add a renewal date to a paper or a loan and we will remind you in good time.</p> : (
+      {next.length === 0 ? <p className="empty">Nothing coming up. Add a renewal date to a file or a loan and we will remind you in good time.</p> : (
         <div className="tray">
           {next.map(r => <a className="row" key={r.href} href={r.href}><Icon n="clock" /><span className="grow"><b>{r.label}</b><small>{r.sub}</small></span><span className="end"><b className="soon">{inDays(r.date)}</b><time>{fmt(r.date)}</time></span></a>)}
         </div>
@@ -288,7 +289,7 @@ export function Account() {
     <Screen title="Your account" back="/home">
       <div className="profile">
         <span className="initials"><Face photo={s.photo} initials={initials(s.name)} /></span>
-        <span className="grow"><b>{s.name || 'Add your name'}</b>{s.phone && <small>+91 {s.phone}</small>}<small>{s.items.length} {s.items.length === 1 ? 'paper' : 'papers'}, {s.members.length} family {s.members.length === 1 ? 'member' : 'members'}</small></span>
+        <span className="grow"><b>{s.name || 'Add your name'}</b>{s.phone && <small>+91 {s.phone}</small>}<small>{s.items.length} {s.items.length === 1 ? 'file' : 'files'}, {s.members.length} family {s.members.length === 1 ? 'member' : 'members'}</small></span>
       </div>
       <div className="tray">
         <a className="row" href="#/profile"><i className="ico q1"><Icon n="family" size={20} /></i><span className="grow"><b>Edit your details</b></span><Icon n="next" /></a>
@@ -330,7 +331,7 @@ export function Partners() {
   }
   return (
     <Screen title="Partner firms" back="/account">
-      <p>A firm you allow sees how many of your reminders are due, never your papers.</p>
+      <p>A firm you allow sees how many of your reminders are due, never your files.</p>
       {s.partners.length === 0 && <p className="empty">No firm has asked yet.</p>}
       {s.partners.map(p => (
         <section className="stack" key={p.id}>
@@ -446,7 +447,7 @@ export function ItemDetail({ id, readOnly }: { id: string; readOnly?: boolean })
         <div className="stack">
           <div className="pair">
             <button className="btn ghost" onClick={() => { up({ draft: { ...i, editId: i.id, editing: true } }); go('/details') }}>Edit details</button>
-            <button className="btn ghost" onClick={() => { up({ draft: { editId: i.id, who: i.who, members: i.members } }); go('/who') }}>Who sees it</button>
+            <button className="btn ghost" onClick={() => { up({ draft: { editId: i.id, who: i.who, members: i.members } }); go('/who') }}>Give access</button>
           </div>
           <button className="textlink bad" onClick={() => setAsking(true)}>Delete this item</button>
         </div>
@@ -486,7 +487,7 @@ export function Add() {
   const { err, start, note } = useStart()
   const pick = (kind: 'photo' | 'file', to: string) => (e: React.ChangeEvent<HTMLInputElement>) => start(kind, to, e.target.files?.[0])
   return (
-    <Screen title="Add an item" back="/vault">
+    <Screen title="Add a file" back="/vault">
       <div className="tray">
         <label className="row"><Icon n="camera" /><span className="grow"><b>Take a photo</b></span><Icon n="next" />
           <input type="file" className="sr" accept="image/*" capture="environment" onChange={pick('photo', '/photo')} />
@@ -505,7 +506,7 @@ export function Photo() {
   const { s, up } = useStore()
   const file = s.draft.file
   const url = useObjectUrl(file)
-  if (!file) return <Screen title="Take a photo" back="/add"><p className="empty">No photo yet.</p><a className="btn" href="#/add">Back to Add an item</a></Screen>
+  if (!file) return <Screen title="Take a photo" back="/add"><p className="empty">No photo yet.</p><a className="btn" href="#/add">Back to Add a file</a></Screen>
   return (
     <Screen title="Take a photo" back="/add" tone="camera"
       foot={<div className="pair">
@@ -520,29 +521,36 @@ export function Photo() {
   )
 }
 
-const TYPES = ['Insurance policy', 'Property paper', 'Bank or investment', 'Identity document', 'Agreement', 'Bill or receipt', 'Other']
 export function Details() {
   const { s, up, refresh } = useStore()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const d = s.draft
   const kind = d.kind ?? 'note'
+  const paper = kind !== 'note'
   const url = useObjectUrl(d.file?.type.startsWith('image/') ? d.file : undefined)
+  const field = (name: string) => d.fields?.find(f => f[0] === name)?.[1] ?? ''
+  const [was] = useState(() => opened(d))
   const [tab, setTab] = useState(d.tab ?? 'family')
   const [title, setTitle] = useState(d.title ?? '')
-  const [type, setType] = useState(d.type && d.type !== 'Note' ? d.type : TYPES[0])
-  const field = (name: string) => d.fields?.find(f => f[0] === name)?.[1] ?? ''
+  const [type, setType] = useState(was.type)
+  const [doc, setDoc] = useState(was.doc)
+  const [v, setV] = useState<Values>(was.values)
   // Items saved before `raw` existed fall back to what can be read from their fields.
-  const [date, setDate] = useState(d.raw?.date ?? d.reminder ?? '')
-  const [amount, setAmount] = useState(d.raw?.amount ?? field('Amount').replace(/\D/g, ''))
   const [note, setNote] = useState(d.raw?.note ?? (field('Note') || field('Notes')))
   const [remind, setRemind] = useState(d.editing ? !!d.reminder : true)
+  const form = DOCS[type]?.[doc] ?? []
+  const date = form.some(f => f.kind === 'due') ? v.due ?? '' : ''
   const next = async () => {
-    const fields: [string, string][] = []
-    if (date) fields.push(['Renewal or due date', fmt(date)])
-    if (amount) fields.push(['Amount', rupee(Number(amount))])
-    if (note.trim()) fields.push([kind === 'note' ? 'Note' : 'Notes', note.trim()])
-    const draft = { ...d, kind, tab, title: title.trim(), type: kind === 'note' ? 'Note' : type, reminder: kind !== 'note' && !d.sealed && remind && date ? date : undefined, fields, raw: { date, amount, note: note.trim() } }
+    const text = note.trim()
+    const draft = paper ? {
+      ...d, kind, tab, title: title.trim(), type, reminder: !d.sealed && remind && date > TODAY ? date : undefined,
+      fields: [...shownFields(type, doc, v), ...(type === was.type ? was.extra : []), ...(text ? [['Notes', text] as [string, string]] : [])],
+      raw: { date, amount: keep(type, doc, v).amount ?? '', note: text, doc, values: keep(type, doc, v) },
+    } : {
+      ...d, kind, tab, title: title.trim(), type: d.type ?? 'Note', raw: { date: '', amount: '', ...d.raw, note: text },
+      fields: [...(d.fields ?? []).filter(f => f[0] !== 'Note' && f[0] !== 'Notes'), ['Note', text] as [string, string]],
+    }
     if (!d.editing) { up({ draft }); return go('/who') }
     setBusy(true); setErr('')
     try {
@@ -551,24 +559,34 @@ export function Details() {
       go('/item/' + d.editId)
     } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
+  const ready = title.trim() && (paper ? doc : note.trim())
   return (
-    <Screen title={d.editing ? 'Edit details' : 'Check the details'} back={d.editing ? '/item/' + d.editId : '/add'} foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={busy || !title.trim() || (kind === 'note' && !note.trim())} onClick={next}>{busy ? 'Saving…' : d.editing ? 'Save' : 'Continue'}</button></>}>
-      {kind !== 'note' && !d.editing && <div className="preview">{url ? <img src={url} alt="" /> : <Doc big />}</div>}
-      <Field label={kind === 'note' ? 'Title' : 'Name'}><input value={title} onChange={e => setTitle(e.target.value)} maxLength={80} autoComplete="off" /></Field>
-      {kind !== 'note' && <>
-        <Field label="Type"><select value={type} onChange={e => setType(e.target.value)}>{TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>
-        <Field label="Renewal or due date"><input type="date" min={TODAY} value={date} onChange={e => setDate(e.target.value)} /></Field>
-        <Field label="Amount (₹)"><input type="number" inputMode="numeric" min={0} value={amount} onChange={e => setAmount(e.target.value)} /></Field>
+    <Screen title={d.editing ? 'Edit details' : 'Check the details'} back={d.editing ? '/item/' + d.editId : '/add'} foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={busy || !ready} onClick={next}>{busy ? 'Saving…' : d.editing ? 'Save' : 'Continue'}</button></>}>
+      {paper && !d.editing && <div className="preview">{url ? <img src={url} alt="" /> : <Doc big />}</div>}
+      <Field label={paper ? 'File name' : 'Title'}><input value={title} onChange={e => setTitle(e.target.value)} maxLength={80} autoComplete="off" /></Field>
+      {paper && <>
+        <Field label="Type"><select value={type} onChange={e => { setType(e.target.value); setDoc('') }}><option value="" disabled>Choose one</option>{TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>
+        {type && <Field label="Which document"><select value={doc} onChange={e => setDoc(e.target.value)}><option value="" disabled>Choose one</option>{Object.keys(DOCS[type]).map(t => <option key={t}>{t}</option>)}</select></Field>}
+        {form.map(f => {
+          const set = (x: string) => setV({ ...v, [f.id]: x })
+          return (
+            <Field key={doc + f.id} label={f.label + (f.kind === 'money' ? ' (₹)' : '')} hint={f.kind === 'due' && v.due && v.due <= TODAY ? 'This date has passed, so there is no reminder.' : f.hint}>
+              {f.kind === 'date' || f.kind === 'due' ? <input type="date" max={f.kind === 'date' && f.id === 'issued' ? TODAY : undefined} value={v[f.id] ?? ''} onChange={e => set(e.target.value)} />
+                : f.kind === 'money' || f.digits ? <input inputMode="numeric" autoComplete="off" maxLength={f.digits ?? 12} value={v[f.id] ?? ''} onChange={e => set(e.target.value.replace(/\D/g, ''))} />
+                : <input autoComplete="off" maxLength={120} value={v[f.id] ?? ''} onChange={e => set(e.target.value)} />}
+            </Field>
+          )
+        })}
       </>}
-      <Field label={kind === 'note' ? 'Note' : 'Notes'}><textarea rows={kind === 'note' ? 6 : 3} value={note} onChange={e => setNote(e.target.value)} maxLength={2000} /></Field>
+      <Field label={paper ? 'Notes' : 'Note'}><textarea rows={paper ? 3 : 6} value={note} onChange={e => setNote(e.target.value)} maxLength={2000} /></Field>
       <fieldset><legend>Keep it under</legend>
         <div className="seg">
           {(['family', 'business'] as const).map(t => <label key={t}><input type="radio" name="tab" checked={tab === t} onChange={() => setTab(t)} />{t === 'family' ? 'Family' : 'Business'}</label>)}
         </div>
       </fieldset>
-      {kind !== 'note' && date && !d.sealed && (
+      {paper && date > TODAY && !d.sealed && (
         <label className="switchline">
-          <span><b>Renewal reminder</b><small>{remind ? `We will remind you on ${fmt(addDays(date, -14))}, 14 days before.` : 'Off'}</small></span>
+          <span><b>Reminder</b><small>{remind ? `We will remind you on ${fmt(addDays(date, -14))}, 14 days before.` : 'Off'}</small></span>
           <input type="checkbox" role="switch" checked={remind} onChange={e => setRemind(e.target.checked)} />
         </label>
       )}
@@ -632,7 +650,7 @@ export function SealChoice() {
   const [sealed, setSealed] = useState(true)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  if (!d.title) return <Screen title="Seal it or keep it smart" back="/add"><p className="empty">There is nothing to save yet.</p><a className="btn" href="#/add">Add an item</a></Screen>
+  if (!d.title) return <Screen title="Seal it or keep it smart" back="/add"><p className="empty">There is nothing to save yet.</p><a className="btn" href="#/add">Add a file</a></Screen>
   // A sealed item is encrypted here, on this device, before anything is sent.
   const save = async () => {
     setBusy(true); setErr('')
@@ -675,7 +693,7 @@ export function Reminders() {
   const all = reminders(s)
   return (
     <Screen title="Reminders" back="/home" tabs>
-      {all.length === 0 ? <p className="empty">Nothing coming up. Add a renewal date to a paper or a loan and we will remind you in good time.</p> : (
+      {all.length === 0 ? <p className="empty">Nothing coming up. Add a renewal date to a file or a loan and we will remind you in good time.</p> : (
         <div className="tray">
           {all.map(r => <a className="row" key={r.href} href={r.href}><Icon n="clock" /><span className="grow"><b>{r.label}</b><small>{r.sub}{r.date < addDays(TODAY, 45) ? ', soon' : ''}</small></span><time>{fmt(r.date)}</time></a>)}
         </div>

@@ -11,7 +11,7 @@ export type Item = {
   sealed: boolean; who: Who; members: string[]; reminder?: string; fields: [string, string][]
   wrappedKey?: string; hasFile?: boolean; fileName?: string; fileType?: string
   /** What the owner typed, kept so the details can be edited later. */
-  raw?: { date: string; amount: string; note: string }
+  raw?: { date: string; amount: string; note: string; doc?: string; values?: Record<string, string> }
   /** Set on an item another owner shared with this person: `shareKey` is this person's copy of the item key. */
   shared?: boolean; shareKey?: string
 }

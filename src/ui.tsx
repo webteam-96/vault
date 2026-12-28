@@ -79,7 +79,7 @@ export const Status = ({ v }: { v: 'waiting' | 'confirmed' | 'disputed' }) => (
   </span>
 )
 
-const TABS = [['/home', 'home', 'Home'], ['/vault', 'vault', 'Vault'], ['/add', 'plus', 'Add an item'], ['/loans', 'loans', 'Loans'], ['/family', 'family', 'Family']]
+const TABS = [['/home', 'home', 'Home'], ['/vault', 'vault', 'Vault'], ['/add', 'plus', 'Add a file'], ['/loans', 'loans', 'Loans'], ['/family', 'family', 'Family']]
 function TabBar() {
   const here = location.hash.slice(1)
   return (
