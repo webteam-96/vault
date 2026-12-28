@@ -12,7 +12,9 @@ const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
 
 // Owner side
 
-const FIRST = 4 // files shown on a person's card before "Show more"
+const FIRST = 3 // files shown on a person's card before "Show more"
+
+const letters = (name: string) => name.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()
 
 /** One person, with the files they can open. "Later" is when Vault releases them. */
 function Person({ m }: { m: Member }) {
@@ -22,16 +24,16 @@ function Person({ m }: { m: Member }) {
   const invested = sharedTotal(s, m.id)
   const now = files.filter(i => i.who === 'now').length, later = files.length - now
   return (
-    <section className="panel access" aria-label={m.name}>
+    <section className="panel access famcard" aria-label={m.name}>
       <header>
-        <span className="initials" aria-hidden="true">{m.name.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}</span>
+        <span className="initials" aria-hidden="true">{letters(m.name)}</span>
         <span className="grow"><b>{m.name}</b><small>{m.relation}{m.joined ? '' : ', not joined yet'}</small></span>
         <a className="btn ghost small" href={'#/access/' + m.id} aria-label={'Give access to ' + m.name}>Give access</a>
       </header>
       {files.length === 0 ? <p className="hint">No files shared yet.</p> : <>
         <span className="shares">
-          {now > 0 && <span className="pill confirmed">{now} shared now</span>}
-          {later > 0 && <span className="pill info">{later} kept for later</span>}
+          {now > 0 && <span className="pill confirmed"><b>{now}</b> shared now</span>}
+          {later > 0 && <span className="pill info"><b>{later}</b> kept for later</span>}
         </span>
         <ul className="todo">{files.slice(0, all ? undefined : FIRST).map(i => <li key={i.id}><a href={'#/item/' + i.id}><Tile kind={i.kind} sealed={i.sealed} /><span className="grow"><b>{i.title}</b><small>{i.type}</small></span><small className={'when ' + i.who}>{i.who === 'now' ? 'Now' : 'Later'}</small></a></li>)}</ul>
         {files.length > FIRST && <button className="textlink" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : `Show ${files.length - FIRST} more`}</button>}
@@ -43,8 +45,14 @@ function Person({ m }: { m: Member }) {
 
 export function Family() {
   const { s } = useStore()
+  const shared = s.items.filter(i => i.who !== 'me' && i.members.length > 0).length
   return (
     <Screen title="Family members" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}>
+      <section className="famhero">
+        {s.members.length > 0 && <span className="faces" aria-hidden="true">{s.members.slice(0, 5).map(m => <i key={m.id}>{letters(m.name)}</i>)}{s.members.length > 5 && <i>+{s.members.length - 5}</i>}</span>}
+        <p><b>{s.members.length === 0 ? 'Add your family' : `${s.members.length} ${s.members.length === 1 ? 'person' : 'people'}`}</b><span>{shared === 0 ? 'No files shared yet' : `${shared} ${shared === 1 ? 'file' : 'files'} shared with them`}</span></p>
+        <a className="btn light" href="#/invite"><Icon n="plus" size={18} />Invite a family member</a>
+      </section>
       {s.members.length === 0 && <p className="empty">No one here yet. Add the people you would want to have your files, now or later.</p>}
       <div className="people">{s.members.map(m => <Person key={m.id} m={m} />)}</div>
       <h2>Release settings</h2>

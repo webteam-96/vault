@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addDays, fmt, go, inDays, names, reminders, rupee, TODAY, useStore, whoText, type Item, type Who } from './store'
 import { mustAgree } from './family'
@@ -8,7 +8,8 @@ import { Face, PhotoField } from './photo'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
 import { allTotal } from './money'
-import { DOCS, keep, opened, shownFields, TYPES, type Values } from './doctypes'
+import { DOCS, keep, opened, shownFields, TYPES, type Values, type DocField } from './doctypes'
+import { detect, extract } from './extract'
 import { DEMO as SAMPLE, openDemo, renewPassword } from './demo'
 const DEMO_PHONE = SAMPLE.phone
 
@@ -513,7 +514,26 @@ export function Details() {
   const [title, setTitle] = useState(d.title ?? '')
   const [type, setType] = useState(was.type)
   const [doc, setDoc] = useState(was.doc)
-  const [v, setV] = useState<Values>(was.values)
+  // Going back to this step: a box that was left empty stays empty, even if the file has something for it.
+  const [typed, setTyped] = useState<Values>(() => ({ ...(d.raw?.values && !d.editing ? Object.fromEntries((DOCS[was.type]?.[was.doc] ?? []).map(f => [f.id, ''])) : {}), ...was.values }))
+  const [more, setMore] = useState(was.extra)
+  const [text, setText] = useState('')
+  const [read, setRead] = useState<'' | 'reading' | 'done' | 'locked' | 'wrong' | 'failed'>('')
+  const chosen = useRef(!!was.type) // the person's own choice of document is never changed
+  const look = async (password?: string) => {
+    if (!d.file) return
+    setRead('reading')
+    try {
+      const { readText } = await import('./read')
+      const words = await readText(d.file, password)
+      const k = detect(words)
+      if (k && !chosen.current) { setType(k.type); setDoc(k.doc) }
+      setText(words); setRead('done')
+    } catch (e) { setRead((e as Error).message === 'This PDF has a password.' ? ((e as { wrong?: boolean }).wrong ? 'wrong' : 'locked') : 'failed') }
+  }
+  useEffect(() => { if (paper && !d.editing) look() }, [])
+  const found = useMemo(() => (text && doc ? extract(type, doc, text) : {}), [text, type, doc])
+  const v: Values = { ...found, ...typed }
   // Items saved before `raw` existed fall back to what can be read from their fields.
   const [note, setNote] = useState(d.raw?.note ?? (field('Note') || field('Notes')))
   const [remind, setRemind] = useState(d.editing ? !!d.reminder : true)
@@ -521,10 +541,11 @@ export function Details() {
   const date = form.some(f => f.kind === 'due') ? v.due ?? '' : ''
   const next = async () => {
     const text = note.trim()
+    const extra = more.map(([a, b]): [string, string] => [a.trim(), b.trim()]).filter(([a, b]) => a && b)
     const draft = paper ? {
       ...d, kind, tab, title: title.trim(), type, reminder: !d.sealed && remind && date > TODAY ? date : undefined,
-      fields: [...shownFields(type, doc, v), ...(type === was.type ? was.extra : []), ...(text ? [['Notes', text] as [string, string]] : [])],
-      raw: { date, amount: keep(type, doc, v).amount ?? '', note: text, doc, values: keep(type, doc, v) },
+      fields: [...shownFields(type, doc, v), ...extra, ...(text ? [['Notes', text] as [string, string]] : [])],
+      raw: { date, amount: keep(type, doc, v).amount ?? '', note: text, doc, values: keep(type, doc, v), extra },
     } : {
       ...d, kind, tab, title: title.trim(), type: d.type ?? 'Note', raw: { date: '', amount: '', ...d.raw, note: text },
       fields: [...(d.fields ?? []).filter(f => f[0] !== 'Note' && f[0] !== 'Notes'), ['Note', text] as [string, string]],
@@ -538,23 +559,50 @@ export function Details() {
     } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
   const ready = title.trim() && (paper ? doc : note.trim())
+  const got = form.filter(f => found[f.id]).length
+  const pick = (t: string, x: string) => { chosen.current = true; setType(t); setDoc(x) }
+  const mark = (f: DocField) => read !== 'done' ? f.hint
+    : found[f.id] && typed[f.id] === undefined ? <span className="found"><Icon n="check" size={16} />Found in your file</span>
+    : !found[f.id] && !v[f.id] ? `Not found in your file. Type it here.${f.hint ? ' ' + f.hint : ''}` : f.hint
   return (
     <Screen title={d.editing ? 'Edit details' : 'Check the details'} back={d.editing ? '/item/' + d.editId : '/add'} foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={busy || !ready} onClick={next}>{busy ? 'Saving…' : d.editing ? 'Save' : 'Continue'}</button></>}>
       {paper && !d.editing && <div className="preview">{url ? <img src={url} alt="" /> : <Doc big />}</div>}
+      {read === 'reading' && <p className="banner" role="status"><i className="spin" /><span><b>Reading your file…</b> This can take a few seconds. You can start typing.</span></p>}
+      {read === 'done' && <p className="banner" role="status"><Icon n={got ? 'check' : 'eye'} /><span>{!doc ? <><b>Which document is this?</b> Choose it below, and we will fill in what we can read.</>
+        : got ? <><b>We filled in {got} of {form.length} details.</b> Please check them{got < form.length ? ' and type the rest' : ''}.</> : <><b>We could not read the details.</b> Please type them below.</>}</span></p>}
+      {read === 'failed' && <p className="banner" role="status"><Icon n="alert" /><span><b>We could not read this file.</b> Please type the details below.</span></p>}
+      {(read === 'locked' || read === 'wrong') && (
+        <form className="panel unlock" onSubmit={e => { e.preventDefault(); look(new FormData(e.currentTarget).get('pdfpass') as string) }}>
+          <Field label="This PDF has a password" hint="For an e-Aadhaar: the first 4 letters of the name in capitals, then the year of birth. We do not save it."><input name="pdfpass" required autoComplete="off" /></Field>
+          <button className="btn ghost">Open and read it</button>
+          {read === 'wrong' && <p role="alert" className="err">That password did not open the file. Try again, or type the details below.</p>}
+        </form>
+      )}
       <Field label={paper ? 'File name' : 'Title'}><input value={title} onChange={e => setTitle(e.target.value)} maxLength={80} autoComplete="off" /></Field>
       {paper && <>
-        <Field label="Type"><select value={type} onChange={e => { setType(e.target.value); setDoc('') }}><option value="" disabled>Choose one</option>{TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>
-        {type && <Field label="Which document"><select value={doc} onChange={e => setDoc(e.target.value)}><option value="" disabled>Choose one</option>{Object.keys(DOCS[type]).map(t => <option key={t}>{t}</option>)}</select></Field>}
+        <Field label="Type"><select value={type} onChange={e => pick(e.target.value, '')}><option value="" disabled>Choose one</option>{TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>
+        {type && <Field label="Which document"><select value={doc} onChange={e => pick(type, e.target.value)}><option value="" disabled>Choose one</option>{Object.keys(DOCS[type]).map(t => <option key={t}>{t}</option>)}</select></Field>}
         {form.map(f => {
-          const set = (x: string) => setV({ ...v, [f.id]: x })
+          const set = (x: string) => setTyped({ ...typed, [f.id]: x })
           return (
-            <Field key={doc + f.id} label={f.label + (f.kind === 'money' ? ' (₹)' : '')} hint={f.kind === 'due' && v.due && v.due <= TODAY ? 'This date has passed, so there is no reminder.' : f.hint}>
+            <Field key={doc + f.id} label={f.label + (f.kind === 'money' ? ' (₹)' : '')} hint={f.kind === 'due' && v.due && v.due <= TODAY ? 'This date has passed, so there is no reminder.' : mark(f)}>
               {f.kind === 'date' || f.kind === 'due' ? <input type="date" max={f.kind === 'date' && f.id === 'issued' ? TODAY : undefined} value={v[f.id] ?? ''} onChange={e => set(e.target.value)} />
                 : f.kind === 'money' || f.digits ? <input inputMode="numeric" autoComplete="off" maxLength={f.digits ?? 12} value={v[f.id] ?? ''} onChange={e => set(e.target.value.replace(/\D/g, ''))} />
                 : <input autoComplete="off" maxLength={120} value={v[f.id] ?? ''} onChange={e => set(e.target.value)} />}
             </Field>
           )
         })}
+        {doc && more.map(([a, b], i) => {
+          const set = (x: [string, string]) => setMore(more.map((o, j) => (j === i ? x : o)))
+          return (
+            <div className="extra" key={i}>
+              <Field label="Detail"><input placeholder="For example, Father's name" autoComplete="off" maxLength={40} value={a} onChange={e => set([e.target.value, b])} /></Field>
+              <Field label="Value"><input autoComplete="off" maxLength={120} value={b} onChange={e => set([a, e.target.value])} /></Field>
+              <button type="button" className="iconbtn" aria-label={'Remove ' + (a || 'this detail')} onClick={() => setMore(more.filter((_, j) => j !== i))}><Icon n="trash" size={20} /></button>
+            </div>
+          )
+        })}
+        {doc && more.length < 10 && <button type="button" className="btn ghost add" onClick={() => setMore([...more, ['', '']])}><Icon n="plus" size={18} />Add another detail</button>}
       </>}
       <Field label={paper ? 'Notes' : 'Note'}><textarea rows={paper ? 3 : 6} value={note} onChange={e => setNote(e.target.value)} maxLength={2000} /></Field>
       <fieldset><legend>Keep it under</legend>

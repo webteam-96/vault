@@ -1012,3 +1012,36 @@ small.when { flex: none; font-weight: 600; }
 .shared { min-width: 0; }
 .shared img { display: block; max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 10px; }
 .shared .facts { margin: 0 0 12px; padding: 0; box-shadow: none; background: none; border: 0; }
+.found { display: inline-flex; align-items: center; gap: 5px; color: var(--ok); font-weight: 600; }
+.spin { flex: none; width: 20px; height: 20px; border: 2.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }
+.unlock { display: grid; gap: 12px; padding: 16px; }
+.extra { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 10px; align-items: end; }
+.extra .iconbtn { height: 48px; padding: 0; border: 0; background: none; color: var(--bad); }
+.btn.add { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+
+/* Family in the mobile app: a summary with the invite button, then roomy cards. The web application keeps its own header. */
+.dash .famhero { display: none; }
+.screen:has(.famhero) > .foot { display: none; }
+.dash .screen:has(.famhero) > .foot { display: grid; }
+.famhero { display: grid; gap: 14px; padding: 20px; border-radius: 24px; background: var(--wine); color: #fdeee9; animation: rise .5s var(--out) both; }
+.famhero p { display: grid; gap: 2px; margin: 0; }
+.famhero p b { font: 400 30px/1.1 var(--serif); }
+.famhero p span { color: #fbe3dd; }
+.famhero .btn { background: #fdeee9; color: #6d1230; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.faces { display: flex; }
+.faces i { display: grid; place-items: center; width: 46px; height: 46px; border: 2.5px solid #7c1c38; border-radius: 50%; background: #fdeee9; color: #7a1730; font-size: 15px; font-weight: 600; font-style: normal; }
+.faces i + i { margin-left: -12px; }
+.screen:not(.dash *) .famcard { grid-template-columns: auto minmax(0, 1fr); gap: 14px; padding: 18px; border-radius: 24px; }
+.screen:not(.dash *) .famcard > * { grid-column: 1 / -1; }
+.screen:not(.dash *) .famcard > header { display: contents; }
+.screen:not(.dash *) .famcard > header > .initials { width: 54px; height: 54px; font-size: 18px; background: var(--wine); color: #fdeee9; }
+.screen:not(.dash *) .famcard > header > .grow { align-content: center; }
+.screen:not(.dash *) .famcard > header b { font: 400 21px/1.2 var(--serif); }
+.screen:not(.dash *) .famcard > header > .btn { order: 9; grid-column: 1 / -1; min-height: 48px; font-size: 16px; }
+.screen:not(.dash *) .famcard .shares { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.screen:not(.dash *) .famcard .shares .pill { display: grid; justify-items: start; gap: 0; padding: 10px 14px; border-radius: 16px; }
+.famcard .shares b { font-weight: inherit; }
+.screen:not(.dash *) .famcard .shares b { font: 400 26px/1.1 var(--serif); }
+.screen:not(.dash *) .famcard .textlink { justify-self: center; min-height: 32px; }

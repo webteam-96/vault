@@ -13,15 +13,16 @@ const money = (id: string, label: string): DocField => ({ id, label, kind: 'mone
 const last4 = (label: string): DocField => ({ id: 'last4', label, digits: 4, hint: 'Only the last 4, to keep it safe.' })
 
 const holder = t('holder', 'Name on the card'), nominee = t('nominee', 'Nominee'), company = t('company', 'Insurance company'), policy = t('policy', 'Policy number')
+const born = date('born', 'Date of birth')
 const bank = t('bank', 'Bank and branch'), premium = money('amount', 'Premium'), cover = money('cover', 'Cover'), address = t('address', 'Property address'), survey = t('survey', 'Survey or plot number')
 const party = t('party', 'Agreement with'), start = date('start', 'Start date')
 
 export const DOCS: Record<string, Record<string, DocField[]>> = {
   'Identity document': {
-    'Aadhaar card': [holder, last4('Last 4 digits of Aadhaar')],
-    'PAN card': [holder, t('pan', 'PAN number')],
-    'Passport': [holder, t('passport', 'Passport number'), date('issued', 'Date of issue'), due('Date of expiry')],
-    'Driving licence': [holder, t('dl', 'Driving licence number'), due('Valid until')],
+    'Aadhaar card': [holder, last4('Last 4 digits of Aadhaar'), born, t('gender', 'Gender'), t('address', 'Address')],
+    'PAN card': [holder, t('pan', 'PAN number'), born],
+    'Passport': [holder, t('passport', 'Passport number'), born, date('issued', 'Date of issue'), due('Date of expiry')],
+    'Driving licence': [holder, t('dl', 'Driving licence number'), born, due('Valid until')],
     'Voter ID card': [holder, t('epic', 'Voter ID (EPIC) number')],
     'Birth or marriage certificate': [t('holder', 'Name on the certificate'), t('reg', 'Registration number'), date('issued', 'Date of registration')],
     'Business licence or registration': [t('holder', 'Business name'), t('licence', 'Licence number'), due('Valid until')],
@@ -71,7 +72,7 @@ type Saved = Pick<Partial<Item>, 'type' | 'fields' | 'raw' | 'reminder'>
 /** What to show when the form opens. Items saved by the older form are read from their labels. */
 export function opened(d: Saved): { type: string; doc: string; values: Values; extra: [string, string][] } {
   const type = d.type && DOCS[d.type] ? d.type : ''
-  if (!type) return { type, doc: '', values: {}, extra: [] }
+  if (!type) return { type, doc: '', values: {}, extra: d.raw?.extra ?? [] }
   const old = new Map(d.fields ?? []), docs = Object.entries(DOCS[type]), when = d.raw?.date || d.reminder || ''
   // An older item does not say which document it is: take the one whose fields it has most of, or the last ("other").
   const score = (f: DocField[]) => f.filter(x => old.has(x.label)).length
@@ -83,7 +84,7 @@ export function opened(d: Saved): { type: string; doc: string; values: Values; e
   // Never drop something the owner saved just because this form has no place for it.
   const placed = (label: string) => form.some(f => f.label === label) || ['Document', 'Note', 'Notes'].includes(label)
     || (label === 'Amount' && form.some(f => f.id === 'amount')) || (label === 'Renewal or due date' && form.some(f => f.kind === 'due'))
-  return { type, doc, values, extra: (d.fields ?? []).filter(([label]) => !placed(label)) }
+  return { type, doc, values, extra: d.raw?.extra ?? (d.fields ?? []).filter(([label]) => !placed(label)) }
 }
 
 /** The filled-in fields as they are shown on the file's page. */

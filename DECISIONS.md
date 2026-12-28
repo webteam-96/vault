@@ -83,3 +83,4 @@
 - 2026-12-28: Investments are shared upward: the sharer picks from the owners who have them in their family list (Member rows), and only the sharer can edit. Saved readable like loans, not sealed, so totals can be shown. Values are typed by hand; no price feed.
 - 2026-12-28: Identity documents ask only for the last 4 digits of Aadhaar (UIDAI rules on storing the full number). Aadhaar, PAN and voter ID ask for no date.
 - 2026-12-28: Partners can open only ticked, unsealed files (a firm has no key). Stop sharing clears the list, and allowing again starts from nothing. Shared files open only as pictures or PDF; any other type is downloaded, so a file cannot run code in the reader's page.
+- 2026-12-28: Documents are read with tesseract.js and pdf.js in the browser, served from our own site (about 7 MB, loaded only when a file is added), so no ID is sent to an outside service. English only. Only the last 4 digits of an Aadhaar number are ever taken.
