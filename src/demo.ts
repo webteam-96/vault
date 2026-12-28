@@ -1,5 +1,5 @@
 import * as api from './api'
-import { createKeys, newRecoveryKey, unlock } from './crypto'
+import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { addDays, TODAY, type Draft } from './store'
 import { loadVault, saveItem } from './vault'
 
@@ -9,7 +9,13 @@ import { loadVault, saveItem } from './vault'
 // family member is real data in the local database. The Welcome screen offers it only in a development build,
 // where the server hands the sign-in code back instead of sending an SMS.
 // ponytail: the demo's recovery key is thrown away, so this account can only be opened with the password below.
-export const DEMO = { phone: '9811100031', password: 'demo vault 2026', name: 'Mahesh Joshi' }
+export const DEMO = { phone: '9811100031', password: 'demovault2026', name: 'Mahesh Joshi' }
+
+/** Sample accounts made before 2026-12-28 have the password with spaces. Move them to the new one and keep their data. */
+export async function renewPassword(): Promise<void> {
+  try { await api.putPasswordCopy((await changePassword(await api.getKeys(), 'demo vault 2026', 'password', DEMO.password)).password) }
+  catch (e) { if (!(e instanceof WrongSecret)) throw e } // already new, or the person chose their own
+}
 
 /** A picture of a paper, so photo items have something to show. */
 async function paper(title: string, lines: string[]): Promise<File> {
@@ -32,6 +38,7 @@ export async function openDemo(): Promise<void> {
   if (!devCode) throw new Error('The demo needs the development server.')
   const { hasKeys } = await api.verifyCode(DEMO.phone, devCode)
   if (hasKeys) { // set up on an earlier visit: just open it
+    await renewPassword()
     await api.startSession(await unlock(await api.getKeys(), DEMO.password, 'password'))
     return
   }

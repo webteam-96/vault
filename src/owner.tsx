@@ -7,7 +7,7 @@ import { DEMO, NO_SMS, putName, answerPartner, deleteAccount, deleteItem, getKey
 import { Face, PhotoField } from './photo'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
-import { DEMO as SAMPLE, openDemo } from './demo'
+import { DEMO as SAMPLE, openDemo, renewPassword } from './demo'
 const DEMO_PHONE = SAMPLE.phone
 
 const MAX_FILE = 8 * 1024 * 1024
@@ -81,8 +81,8 @@ export function SignUp() {
           verify={async code => {
             const { hasKeys } = await verifyCode(phone, code)
             // The sample account is made on first use, so its number and password work on a new browser too.
-            const sample = !hasKeys && phone === DEMO_PHONE && (import.meta.env.DEV || DEMO)
-            if (sample) await openDemo()
+            const sample = phone === DEMO_PHONE && (import.meta.env.DEV || DEMO)
+            if (sample) await (hasKeys ? renewPassword() : openDemo())
             setKnown(hasKeys || sample)
           }} onDone={() => go(known ? '/unlock' : '/secure')}
           hint={devCode && <>{NO_SMS} Your code is <b>{devCode}</b>.</>} />
