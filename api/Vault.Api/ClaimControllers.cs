@@ -344,9 +344,24 @@ public class PartnerController(VaultDb db, IConfiguration cfg) : ControllerBase
             if (c.Status == "active" && await db.Users.Where(u => u.Phone == c.Phone).Select(u => (Guid?)u.Id).FirstOrDefaultAsync() is { } uid)
                 renewals = await db.Items.CountAsync(i => i.OwnerId == uid && i.Reminder != null && string.Compare(i.Reminder, from) >= 0 && string.Compare(i.Reminder, to) <= 0)
                          + await db.Loans.CountAsync(l => l.OwnerId == uid && l.Reminder != null && string.Compare(l.Reminder, from) >= 0 && string.Compare(l.Reminder, to) <= 0);
-            clients.Add(new { id = c.Id, phone = c.Phone, name = c.Name, status = c.Status == "active" ? "active" : "invited", invitedAt = c.InvitedAt, renewals });
+            clients.Add(new { id = c.Id, phone = c.Phone, name = c.Name, status = c.Status == "active" ? "active" : "invited", invitedAt = c.InvitedAt, renewals, files = await Files(c).OrderByDescending(i => i.CreatedAt)
+                .Select(i => new { id = i.Id, kind = i.Kind, body = i.Body, fileName = i.FileName, fileType = i.FileType, hasFile = i.File != null }).ToListAsync() });
         }
         return Ok(new { firm, clients });
+    }
+
+    /// <summary>What this client shows the firm right now. Every read goes through here, so taking access away works at once.</summary>
+    private IQueryable<Item> Files(PartnerClient c) => db.Items.AsNoTracking().Where(i => c.Status == "active" && !i.Sealed
+        && db.PartnerFiles.Any(f => f.ClientId == c.Id && f.ItemId == i.Id) && db.Users.Any(u => u.Id == i.OwnerId && u.Phone == c.Phone));
+
+    [HttpGet("{id:long}/files/{itemId:guid}")]
+    public async Task<IActionResult> OpenFile(long id, Guid itemId)
+    {
+        var me = await MyPhone();
+        if (Staff.PartnerFirm(cfg, me) is null) return StatusCode(403);
+        var row = await db.PartnerClients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.PartnerPhone == me);
+        if (row is null || await Files(row).Where(i => i.Id == itemId).Select(i => i.File).FirstOrDefaultAsync() is not { } bytes) return NotFound();
+        return File(bytes, "application/octet-stream");
     }
 
     [HttpPost]
@@ -381,6 +396,7 @@ public class PartnerController(VaultDb db, IConfiguration cfg) : ControllerBase
         {
             if (await db.PartnerClients.AnyAsync(p => p.PartnerPhone == me && p.Phone == phone)) return Problem("This number is already on your list.", statusCode: 409);
             // A new number is a new person, who has allowed nothing yet.
+            db.PartnerFiles.RemoveRange(await db.PartnerFiles.Where(f => f.ClientId == id).ToListAsync());
             row.Phone = phone; row.Status = "invited"; row.InvitedAt = db.Now;
         }
         row.Name = name.Length == 0 ? null : name;
@@ -396,6 +412,7 @@ public class PartnerController(VaultDb db, IConfiguration cfg) : ControllerBase
         if (Staff.PartnerFirm(cfg, me) is null) return StatusCode(403);
         var row = await db.PartnerClients.FirstOrDefaultAsync(p => p.Id == id && p.PartnerPhone == me);
         if (row is null) return NotFound();
+        db.PartnerFiles.RemoveRange(await db.PartnerFiles.Where(f => f.ClientId == id).ToListAsync());
         db.PartnerClients.Remove(row);
         db.Audit(UserId, "partner-client-removed");
         await db.SaveChangesAsync();
@@ -416,7 +433,9 @@ public class MyPartnersController(VaultDb db, IConfiguration cfg) : ControllerBa
     {
         var me = await MyPhone();
         var rows = await db.PartnerClients.AsNoTracking().Where(p => p.Phone == me).OrderBy(p => p.Id).ToListAsync();
-        return Ok(rows.Where(p => Staff.PartnerFirm(cfg, p.PartnerPhone) is not null).Select(p => new { id = p.Id, firm = Staff.PartnerFirm(cfg, p.PartnerPhone), status = p.Status }));
+        var ids = rows.Select(p => p.Id).ToList();
+        var files = (await db.PartnerFiles.AsNoTracking().Where(f => ids.Contains(f.ClientId)).ToListAsync()).ToLookup(f => f.ClientId, f => f.ItemId);
+        return Ok(rows.Where(p => Staff.PartnerFirm(cfg, p.PartnerPhone) is not null).Select(p => new { id = p.Id, firm = Staff.PartnerFirm(cfg, p.PartnerPhone), status = p.Status, files = files[p.Id] }));
     }
 
     [HttpPost("{id:long}")]
@@ -425,8 +444,31 @@ public class MyPartnersController(VaultDb db, IConfiguration cfg) : ControllerBa
         var me = await MyPhone();
         var row = await db.PartnerClients.FirstOrDefaultAsync(p => p.Id == id && p.Phone == me);
         if (row is null) return NotFound();
+        if (!req.Allow) db.PartnerFiles.RemoveRange(await db.PartnerFiles.Where(f => f.ClientId == id).ToListAsync()); // allowing again starts from nothing
         row.Status = req.Allow ? "active" : "declined";
         db.Audit(UserId, req.Allow ? "partner-allowed" : "partner-declined");
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    public record FilesRequest(List<Guid>? Items);
+
+    /// <summary>The whole list of files this firm may open; anything left out is no longer shown to it.</summary>
+    [HttpPut("{id:long}/files")]
+    public async Task<IActionResult> Share(long id, FilesRequest req)
+    {
+        var me = await MyPhone();
+        var row = await db.PartnerClients.FirstOrDefaultAsync(p => p.Id == id && p.Phone == me);
+        if (row is null) return NotFound();
+        if (row.Status != "active") return Problem("Allow this firm first.", statusCode: 409);
+        var ids = (req.Items ?? []).Distinct().ToList();
+        var found = await db.Items.Where(i => i.OwnerId == UserId && ids.Contains(i.Id)).Select(i => i.Sealed).ToListAsync();
+        if (found.Count != ids.Count) return Problem("One of these files is not in your vault.", statusCode: 400);
+        if (found.Contains(true)) return Problem("A sealed file cannot be shared with a partner, because only you can open it.", statusCode: 400);
+        var have = await db.PartnerFiles.Where(f => f.ClientId == id).ToListAsync();
+        db.PartnerFiles.RemoveRange(have.Where(f => !ids.Contains(f.ItemId)));
+        db.PartnerFiles.AddRange(ids.Except(have.Select(f => f.ItemId)).Select(i => new PartnerFile { ClientId = id, ItemId = i }));
+        db.Audit(UserId, "partner-files-changed");
         await db.SaveChangesAsync();
         return NoContent();
     }

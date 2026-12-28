@@ -6,6 +6,7 @@ import { DEMO, restoreSession } from './api'
 import * as O from './owner'
 import * as L from './loans'
 import * as M from './money'
+import * as P from './partners'
 import * as F from './family'
 import * as W from './web'
 import { OwnerDash, WEB_PAGES } from './webowner'
@@ -22,7 +23,8 @@ const ROUTES: Route[] = [
   { path: '/password', title: 'Change password', role: 'Owner', el: () => <O.Password /> },
   { path: '/account', title: 'Your account', role: 'Owner', el: () => <O.Account /> },
   { path: '/profile', title: 'Your details', role: 'Owner', el: () => <O.Profile /> },
-  { path: '/partners', title: 'Partner firms', role: 'Owner', el: () => <O.Partners /> },
+  { path: '/partners', title: 'Partner access', role: 'Owner', el: () => <P.Partners /> },
+  { path: '/partner-access', title: 'Give access', role: 'Owner', el: id => <P.PartnerAccess key={id} id={id} /> },
   { path: '/delete-account', title: 'Delete account', role: 'Owner', el: () => <O.DeleteAccount /> },
   { n: 4, path: '/home', title: 'Home', role: 'Owner', el: () => <O.Home /> },
   { path: '/notes', title: 'Notifications', role: 'Owner', el: () => null }, // web application only: OwnerDash draws it

@@ -27,7 +27,7 @@ type Claim = {
   status: string; certVerified: boolean; needsMore: boolean; releaseAt: string | null; paused: boolean
   approvals: { phone: string; at: string }[]; agreed: string[]; documents: { id: number; name: string; type: string; file: string }[]
 }
-type Client = { id: number; partnerPhone: string; phone: string; name?: string | null; status: string; invitedAt: string }
+type Client = { id: number; partnerPhone: string; phone: string; name?: string | null; status: string; invitedAt: string; files?: string[] }
 type Db = {
   users: User[]; sessions: Record<string, string>; otps: Record<string, { code: string; exp: number; tries: number }>
   members: Member[]; items: Item[]; loans: Loan[]; release: Record<string, { days: number; trusted: string[] }>; claims: Claim[]; clients: Client[]; n: number
@@ -35,6 +35,7 @@ type Db = {
   shared?: boolean // the extra papers shared with the sample owner are in; see addShared()
   money?: Investment[]
   moneySeeded?: boolean // see addMoney()
+  firmFiles?: boolean // see addFirmFiles()
 }
 
 const KEY = 'vault-demo-3' // the number changes when the sample data does, so old browsers start again
@@ -158,7 +159,25 @@ function seed(): Db {
   client('9811100031', 'invited', 2, 'Mahesh Joshi'); client('9833300007', 'invited', 9, 'Sunil Gokhale'); client('9833300008', 'invited', 15, 'Farhan Qureshi'); client('9833300010', 'invited', 4, 'Kavita Shinde')
   client('9833300011', 'invited', 1, 'Leela Rao'); client('9833300009', 'declined', 26, 'Prakash Menon'); client('9833300012', 'declined', 30, 'Usha Bhatt')
   addShared(db)
+  addFirmFiles(db)
   return db
+}
+
+/** Two sample clients already show the firm a file. Done once, also for data saved before this existed. */
+function addFirmFiles(db: Db) {
+  if (db.firmFiles) return
+  db.firmFiles = true
+  for (const [phone, title] of [['9822000001', 'Car insurance'], ['9822000007', 'Fixed deposit']]) {
+    const u = db.users.find(x => x.phone === phone), c = db.clients.find(x => x.phone === phone && x.status === 'active')
+    const i = u && db.items.find(x => x.ownerId === u.id && !x.sealed && x.body.includes(title))
+    if (c && i) c.files = [i.id]
+  }
+}
+
+/** What this client shows the firm right now. Every read goes through here, so taking access away works at once. */
+const firmFiles = (d: Db, c: Client) => {
+  const u = c.status === 'active' ? d.users.find(x => x.phone === c.phone) : undefined
+  return u ? d.items.filter(i => i.ownerId === u.id && !i.sealed && c.files?.includes(i.id)) : []
 }
 
 let db: Db | undefined
@@ -171,7 +190,7 @@ function fillNames(old: Db | null) {
     for (const c of old.clients) c.name ??= now.find(n => n.phone === c.phone)?.name
     old.named = true
   }
-  if (old) addShared(old)
+  if (old) { addShared(old); addFirmFiles(old) }
   return old
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* storage is full: the change lasts until this page closes */ } }
@@ -491,9 +510,15 @@ const routes: Route[] = [
       firm, clients: d.clients.filter(p => p.partnerPhone === me.phone).sort((x, y) => y.id - x.id).map(p => {
         // Until the person allows it, the firm is told nothing: not even whether the number uses Vault.
         const u = p.status === 'active' ? d.users.find(x => x.phone === p.phone) : undefined
-        return { id: p.id, phone: p.phone, name: p.name ?? null, status: p.status === 'active' ? 'active' : 'invited', invitedAt: p.invitedAt, renewals: u ? d.items.filter(i => i.ownerId === u.id && near(i.reminder)).length + d.loans.filter(l => l.ownerId === u.id && near(l.reminder)).length : null }
+        return { id: p.id, phone: p.phone, name: p.name ?? null, status: p.status === 'active' ? 'active' : 'invited', invitedAt: p.invitedAt, renewals: u ? d.items.filter(i => i.ownerId === u.id && near(i.reminder)).length + d.loans.filter(l => l.ownerId === u.id && near(l.reminder)).length : null,
+          files: firmFiles(d, p).sort((x, y) => y.at.localeCompare(x.at)).map(i => ({ id: i.id, kind: i.kind, body: i.body, fileName: i.fileName, fileType: i.fileType, hasFile: !!i.file })) }
       }),
     }
+  }],
+  ['GET', new RegExp(`^/partner/clients/${ID}/files/${ID}$`), ({ d, me, a }) => {
+    if (!PARTNERS[me.phone]) no(403)
+    const row = d.clients.find(p => String(p.id) === a[0] && p.partnerPhone === me.phone) ?? no(404)
+    return bytes((firmFiles(d, row).find(i => i.id === a[1]) ?? no(404)).file)
   }],
   ['POST', /^\/partner\/clients$/, ({ d, me, b }) => {
     if (!PARTNERS[me.phone]) no(403)
@@ -515,7 +540,7 @@ const routes: Route[] = [
     if (b.phone !== row.phone) {
       if (d.clients.some(p => p.partnerPhone === me.phone && p.phone === b.phone)) no(409, 'This number is already on your list.')
       // A new number is a new person, who has allowed nothing yet.
-      row.phone = b.phone; row.status = 'invited'; row.invitedAt = iso()
+      row.phone = b.phone; row.status = 'invited'; row.invitedAt = iso(); row.files = []
     }
     row.name = name || null
   }],
@@ -524,8 +549,20 @@ const routes: Route[] = [
     const row = d.clients.find(p => String(p.id) === a[0] && p.partnerPhone === me.phone) ?? no(404)
     d.clients.splice(d.clients.indexOf(row), 1)
   }],
-  ['GET', /^\/me\/partners$/, ({ d, me }) => d.clients.filter(p => p.phone === me.phone && PARTNERS[p.partnerPhone]).map(p => ({ id: p.id, firm: PARTNERS[p.partnerPhone], status: p.status }))],
-  ['POST', new RegExp(`^/me/partners/${ID}$`), ({ d, me, a, b }) => { (d.clients.find(p => String(p.id) === a[0] && p.phone === me.phone) ?? no(404)).status = b.allow ? 'active' : 'declined' }],
+  ['GET', /^\/me\/partners$/, ({ d, me }) => d.clients.filter(p => p.phone === me.phone && PARTNERS[p.partnerPhone]).map(p => ({ id: p.id, firm: PARTNERS[p.partnerPhone], status: p.status, files: (p.files ?? []).filter(x => d.items.some(i => i.id === x)) }))],
+  ['POST', new RegExp(`^/me/partners/${ID}$`), ({ d, me, a, b }) => {
+    const row = d.clients.find(p => String(p.id) === a[0] && p.phone === me.phone) ?? no(404)
+    row.status = b.allow ? 'active' : 'declined'
+    if (!b.allow) row.files = [] // allowing again starts from nothing
+  }],
+  ['PUT', new RegExp(`^/me/partners/${ID}/files$`), ({ d, me, a, b }) => {
+    const row = d.clients.find(p => String(p.id) === a[0] && p.phone === me.phone) ?? no(404)
+    if (row.status !== 'active') no(409, 'Allow this firm first.')
+    const ids: string[] = [...new Set<string>(b.items ?? [])], found = d.items.filter(i => i.ownerId === me.id && ids.includes(i.id))
+    if (found.length !== ids.length) no(400, 'One of these files is not in your vault.')
+    if (found.some(i => i.sealed)) no(400, 'A sealed file cannot be shared with a partner, because only you can open it.')
+    row.files = ids
+  }],
 ]
 
 /** Answers one request the way the real API would. */

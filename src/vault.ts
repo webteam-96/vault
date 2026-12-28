@@ -64,11 +64,14 @@ export async function changeAccess(item: Item, who: Who, ids: string[], members:
   return api.setAccess(item.id, who, await shares(await unwrapItemKey(need().vaultKey, item.wrappedKey!), picked, members))
 }
 
+/** Someone else's file must never open as a web page here, where it could run code. Anything but a picture or PDF is downloaded. */
+export const safeType = (type?: string | null) => (type && /^(image\/[\w.+-]+|application\/pdf)$/.test(type) ? type : 'application/octet-stream')
+
 /** The item's photo or file, opened on this device if it is sealed. The caller revokes the URL. */
 export async function fileUrl(item: Item): Promise<string> {
   let bytes: Uint8Array = item.shared ? await api.getFamilyFile(item.id) : await api.getFile(item.id)
   if (item.sealed) bytes = await open(item.shared ? await openSharedKey(need().privateKey, item.shareKey!) : await unwrapItemKey(need().vaultKey, item.wrappedKey!), bytes)
-  return URL.createObjectURL(new Blob([bytes as BlobPart], { type: item.fileType || 'application/octet-stream' }))
+  return URL.createObjectURL(new Blob([bytes as BlobPart], { type: safeType(item.fileType) }))
 }
 
 /** Saves edited details. The file, the item key and who sees it stay as they are. */

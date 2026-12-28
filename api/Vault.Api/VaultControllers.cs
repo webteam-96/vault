@@ -152,6 +152,7 @@ public class ItemsController(VaultDb db) : OwnerController(db)
         // Access rows go with it (cascade), so no family member keeps a key to a deleted item.
         var item = await Db.Items.FirstOrDefaultAsync(i => i.Id == id && i.OwnerId == UserId);
         if (item is null) return NotFound();
+        Db.PartnerFiles.RemoveRange(await Db.PartnerFiles.Where(f => f.ItemId == id).ToListAsync());
         Db.Items.Remove(item);
         Db.Audit(UserId, "item-deleted");
         await Db.SaveChangesAsync();

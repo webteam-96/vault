@@ -1002,3 +1002,13 @@ small.when { flex: none; font-weight: 600; }
 .access .todo li > a > b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .invested { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border-radius: 12px; background: var(--tint); color: var(--steel-700); text-decoration: none; }
 .invested .grow { flex: 1; }
+.access > .pair { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.shared + .shared { border-top: 1px solid var(--line, rgb(128 128 128 / .25)); }
+.shared summary { display: flex; align-items: center; gap: 12px; min-height: 60px; cursor: pointer; }
+.shared summary .grow { display: grid; min-width: 0; }
+.shared summary small { color: var(--muted); }
+.shared[open] { padding-bottom: 14px; }
+.panel:has(> .shared) { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.shared { min-width: 0; }
+.shared img { display: block; max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 10px; }
+.shared .facts { margin: 0 0 12px; padding: 0; box-shadow: none; background: none; border: 0; }

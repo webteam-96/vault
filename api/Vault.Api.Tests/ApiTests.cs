@@ -1256,6 +1256,51 @@ public class PartnerTests
     }
 
     [Fact]
+    public async Task A_client_shares_chosen_files_with_a_firm_and_takes_them_back()
+    {
+        using var api = new Api();
+        var client = await api.Owner(Client);
+        async Task<string> Add(HttpClient c, object item) => (await (await c.PostAsJsonAsync("/api/items", item)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var gst = await Add(client, new { tab = "business", kind = "file", @sealed = false, who = "me", body = "{\"title\":\"GST\"}", fileName = "gst.pdf", fileType = "application/pdf", file = Convert.ToBase64String([1, 2, 3]) });
+        var will = await Add(client, new { tab = "family", kind = "note", @sealed = false, who = "me", body = "{\"title\":\"My will\"}" });
+        var secret = await Add(client, new { tab = "family", kind = "note", @sealed = true, who = "me", body = "AAAA", wrappedKey = "BBBB" });
+        var partner = await Partner(api);
+        await Invite(partner, Client);
+        var url = $"/api/me/partners/{(await client.GetFromJsonAsync<JsonElement[]>("/api/me/partners"))!.Single().GetProperty("id").GetInt64()}";
+        var open = $"/api/partner/clients/{(await Row(partner)).GetProperty("id").GetInt64()}/files/";
+        Task<HttpResponseMessage> Share(HttpClient c, params string[] items) => c.PutAsJsonAsync(url + "/files", new { items });
+        async Task<int> Seen() => (await Row(partner)).GetProperty("files").GetArrayLength();
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Share(client, gst)).StatusCode); // not allowed yet
+        await client.PostAsJsonAsync(url, new { allow = true });
+        Assert.Equal(0, await Seen()); // allowing a firm shows it no file
+        Assert.Equal(HttpStatusCode.BadRequest, (await Share(client, secret)).StatusCode);
+        var other = await api.Owner("9820099887");
+        Assert.Equal(HttpStatusCode.NotFound, (await Share(other, gst)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Share(client, await Add(other, new { tab = "family", kind = "note", @sealed = false, who = "me", body = "{}" }))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Share(client, gst)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Share(client, gst)).StatusCode);
+        Assert.Equal(gst, Assert.Single((await Row(partner)).GetProperty("files").EnumerateArray()).GetProperty("id").GetString());
+        Assert.DoesNotContain("My will", (await Row(partner)).GetRawText());
+        Assert.Equal(new byte[] { 1, 2, 3 }, await partner.GetByteArrayAsync(open + gst));
+        Assert.Equal(HttpStatusCode.NotFound, (await partner.GetAsync(open + will)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync(open + gst)).StatusCode);
+
+        // Stopping takes everything back at once, and allowing again does not bring it back.
+        await client.PostAsJsonAsync(url, new { allow = false });
+        Assert.Equal(HttpStatusCode.NotFound, (await partner.GetAsync(open + gst)).StatusCode);
+        await client.PostAsJsonAsync(url, new { allow = true });
+        Assert.Equal(0, await Seen());
+
+        // A deleted file is gone for the firm too.
+        await Share(client, gst, will);
+        await client.DeleteAsync("/api/items/" + gst);
+        Assert.Equal(1, await Seen());
+        Assert.Single((await client.GetFromJsonAsync<JsonElement[]>("/api/me/partners"))!.Single().GetProperty("files").EnumerateArray());
+    }
+
+    [Fact]
     public async Task A_partner_edits_and_removes_a_client()
     {
         using var api = new Api();

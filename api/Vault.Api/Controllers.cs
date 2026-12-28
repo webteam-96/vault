@@ -132,6 +132,7 @@ public class MeController(VaultDb db, IConfiguration cfg, IHostEnvironment env) 
         await db.ClaimDocuments.Where(d => claims.Contains(d.ClaimId)).ExecuteDeleteAsync();
         await db.Claims.Where(c => c.OwnerId == id).ExecuteDeleteAsync();
         var items = db.Items.Where(i => i.OwnerId == id).Select(i => i.Id);
+        await db.PartnerFiles.Where(f => items.Contains(f.ItemId) || db.PartnerClients.Any(p => p.Id == f.ClientId && p.Phone == phone)).ExecuteDeleteAsync();
         await db.ItemAccess.Where(a => items.Contains(a.ItemId)).ExecuteDeleteAsync();
         await db.Items.Where(i => i.OwnerId == id).ExecuteDeleteAsync();
         // Their own investments, and the link to what their family showed them. The family keeps its own records.

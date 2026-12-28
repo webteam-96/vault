@@ -82,3 +82,4 @@
 - 2026-12-24: Help text under fields and headings was cut in both apps (user request). Kept: warnings before deleting, the recovery key, the death-claim steps and the choices about who sees a paper.
 - 2026-12-28: Investments are shared upward: the sharer picks from the owners who have them in their family list (Member rows), and only the sharer can edit. Saved readable like loans, not sealed, so totals can be shown. Values are typed by hand; no price feed.
 - 2026-12-28: Identity documents ask only for the last 4 digits of Aadhaar (UIDAI rules on storing the full number). Aadhaar, PAN and voter ID ask for no date.
+- 2026-12-28: Partners can open only ticked, unsealed files (a firm has no key). Stop sharing clears the list, and allowing again starts from nothing. Shared files open only as pictures or PDF; any other type is downloaded, so a file cannot run code in the reader's page.

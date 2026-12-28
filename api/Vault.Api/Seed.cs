@@ -102,5 +102,10 @@ public static class Seed
             Client("9833300011", "invited", 1, "Leela Rao"); Client("9833300009", "declined", 26, "Prakash Menon"); Client("9833300012", "declined", 30, "Usha Bhatt");
         }
         db.SaveChanges();
+        // Two active clients already show the firm a file each.
+        foreach (var (u, title) in new[] { (ramesh.u, "Car insurance"), (vinod.u, "Fixed deposit") })
+            if (db.PartnerClients.FirstOrDefault(p => p.Phone == u.Phone && p.PartnerPhone == firm) is { } c)
+                db.PartnerFiles.Add(new PartnerFile { ClientId = c.Id, ItemId = db.Items.First(i => i.OwnerId == u.Id && i.Body.Contains(title)).Id });
+        db.SaveChanges();
     }
 }

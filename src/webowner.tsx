@@ -16,6 +16,7 @@ const NAV: [path: string, label: string, icon: string, also: string[]][] = [
   ['/loans', 'Loans', 'loans', ['/loan-new', '/loan-sent', '/loan']],
   ['/money', 'Investments', 'chart', ['/money-new', '/money-item', '/money-edit']],
   ['/family', 'Family', 'family', ['/invite', '/release', '/access']],
+  ['/partners', 'Partner access', 'briefcase', ['/partner-access']],
   ['/reminders', 'Reminders', 'clock', []],
   ['/f/home', 'Shared with me', 'eye', ['/f/report', '/f/certificate', '/f/claim', '/f/waiting', '/f/released', '/f/item']],
 ]
@@ -35,7 +36,7 @@ export function OwnerDash({ path, children }: { path: string; children: ReactNod
   const [read, mark] = useRead()
   const notes = notesOf(s)
   const tab = path === '/notes' ? 'notes' : path === '/account' || path === '/profile' ? 'profile' : NAV.find(([p, , , also]) => p === path || also.includes(path))?.[0] ?? ''
-  const nav: Nav[] = NAV.map(([p, label, icon]) => [p, label, icon])
+  const nav: Nav[] = NAV.map(([p, label, icon]) => [p, label, icon, p === '/partners' ? s.partners.filter(x => x.status === 'invited').length : 0])
   return (
     <Dash role="My vault" title={s.name ? `Namaste, ${s.name.split(' ')[0]}` : 'Namaste'} me={{ phone: s.phone ?? '', name: s.name ?? null, photo: s.photo ?? null }}
       unread={notes.filter(n => !read.includes(n.id)).length} nav={nav} tab={tab}

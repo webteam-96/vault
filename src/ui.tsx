@@ -14,6 +14,7 @@ const P: Record<string, string> = {
   plus: 'M12 5v14 M5 12h14',
   chart: 'M4 4v16h16 M8 16v-4 M12 16V8 M16 16v-6 M20 16V5',
   bell: 'M6 17v-6a6 6 0 0 1 12 0v6l2 2H4z M10 21h4',
+  briefcase: 'M4 8h16v11H4z M9 8V5h6v3 M4 13h16',
   camera: 'M4 8h4l2-3h4l2 3h4v11H4z M12 17a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7',
   file: 'M6 3h8l4 4v14H6z M14 3v4h4',
   note: 'M5 4h14v16H5z M8 9h8 M8 13h8 M8 17h5',

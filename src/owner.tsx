@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { addDays, fmt, go, inDays, names, reminders, rupee, TODAY, useStore, whoText, type Item, type Who } from './store'
 import { mustAgree } from './family'
 import { Count, DarkSwitch, Doc, Field, Icon, Otp, Screen, Seal, SealAnim, Tile } from './ui'
-import { DEMO, NO_SMS, putName, answerPartner, deleteAccount, deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, requestDeleteCode, startSession, verifyCode } from './api'
+import { DEMO, NO_SMS, putName, deleteAccount, deleteItem, getKeys, putKeys, putPasswordCopy, requestCode, requestDeleteCode, startSession, verifyCode } from './api'
 import { Face, PhotoField } from './photo'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
@@ -296,7 +296,7 @@ export function Account() {
       <div className="tray">
         <a className="row" href="#/profile"><i className="ico q1"><Icon n="family" size={20} /></i><span className="grow"><b>Edit your details</b></span><Icon n="next" /></a>
         <a className="row" href="#/password"><i className="ico q1"><Icon n="lock" size={20} /></i><span className="grow"><b>Change password</b></span><Icon n="next" /></a>
-        {s.partners.length > 0 && <a className="row" href="#/partners"><i className="ico q4"><Icon n="eye" size={20} /></i><span className="grow"><b>Partner firms</b></span><Icon n="next" /></a>}
+        <a className="row" href="#/partners"><i className="ico q4"><Icon n="briefcase" size={20} /></i><span className="grow"><b>Partner access</b><small>Your accountant or adviser</small></span><Icon n="next" /></a>
         <label className="row"><i className="ico q4"><Icon n="eye" size={20} /></i><span className="grow"><b>Dark mode</b></span><DarkSwitch /></label>
         <button className="row" onClick={async () => { await leave(); go('/welcome') }}><i className="ico q0"><Icon n="signout" size={20} /></i><span className="grow"><b>Sign out</b></span></button>
         <a className="row danger" href="#/delete-account"><i className="ico q5"><Icon n="trash" size={20} /></i><span className="grow"><b>Delete account</b><small>Removes your vault forever</small></span><Icon n="next" /></a>
@@ -320,30 +320,6 @@ export function Profile() {
         <Field label="Your name"><input name="name" required maxLength={80} autoComplete="name" defaultValue={s.name ?? ''} /></Field>
         <Field label="Mobile number"><input value={'+91 ' + (s.phone ?? '')} readOnly disabled /></Field>
       </form>
-    </Screen>
-  )
-}
-
-export function Partners() {
-  const { s, refresh } = useStore()
-  const [err, setErr] = useState('')
-  const answer = async (id: number, allow: boolean) => {
-    setErr('')
-    try { await answerPartner(id, allow); await refresh() } catch (e) { setErr((e as Error).message) }
-  }
-  return (
-    <Screen title="Partner firms" back="/account">
-      <p>A firm you allow sees how many of your reminders are due, never your files.</p>
-      {s.partners.length === 0 && <p className="empty">No firm has asked yet.</p>}
-      {s.partners.map(p => (
-        <section className="stack" key={p.id}>
-          <div className="tray"><div className="row"><span className="grow"><b>{p.firm}</b><small>{p.status === 'active' ? 'You allowed this firm.' : p.status === 'declined' ? 'You declined. The firm is not told.' : 'Waiting for your answer.'}</small></span></div></div>
-          {p.status === 'active'
-            ? <button className="btn ghost" onClick={() => answer(p.id, false)}>Stop sharing</button>
-            : <div className="pair">{p.status === 'invited' && <button className="btn ghost" onClick={() => answer(p.id, false)}>Decline</button>}<button className="btn" onClick={() => answer(p.id, true)}>Allow</button></div>}
-        </section>
-      ))}
-      <p role="alert" className="err">{err}</p>
     </Screen>
   )
 }

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { day, fmt, useStore } from './store'
 import * as api from './api'
 import { Face, PhotoField } from './photo'
-import { DarkSwitch, Field, Icon, Otp, Seal } from './ui'
+import { safeType } from './vault'
+import { DarkSwitch, Field, Icon, Otp, Seal, Tile } from './ui'
 
 const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
 type Me = { phone: string; name: string | null; photo: string | null; isReviewer: boolean; partnerFirm: string | null }
@@ -79,7 +80,7 @@ function Viewer({ label, name, type, load }: { label: string; name: string; type
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
   const open = async () => {
     setErr('')
-    try { setUrl(URL.createObjectURL(new Blob([await load() as BlobPart], { type }))) } catch (e) { setErr((e as Error).message) }
+    try { setUrl(URL.createObjectURL(new Blob([await load() as BlobPart], { type: safeType(type) }))) } catch (e) { setErr((e as Error).message) }
   }
   return (
     <>
@@ -404,6 +405,34 @@ type Client = api.PartnerData['clients'][number]
 const label = (c: Client) => c.name || phone(c.phone)
 const ago = (at: string) => { const d = Math.floor((Date.now() - Date.parse(at)) / 864e5); return d < 1 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago` }
 
+/** The client wrote this, so it may not be what the form saves. */
+const bodyOf = (f: api.PartnerFile): { title: string; type: string; fields: [string, string][] } => {
+  try {
+    const b = JSON.parse(f.body)
+    return { title: String(b.title), type: String(b.type), fields: Array.isArray(b.fields) ? b.fields.filter(Array.isArray).map((x: unknown[]) => [String(x[0]), String(x[1])]) : [] }
+  } catch { return { title: 'This file could not be read', type: 'Unreadable', fields: [] } }
+}
+
+/** The files a client ticked for this firm. The firm can read them, never change them. */
+function ClientFiles({ c }: { c: Client }) {
+  return (
+    <section className="panel">
+      <h2>Files shared with you</h2>
+      {c.files.length === 0 ? <p className="hint">{c.status === 'active' ? 'No files yet. The client can choose files for you in Vault, under Partner access.' : 'The client has not allowed your firm yet.'}</p>
+        : c.files.map(f => {
+          const b = bodyOf(f)
+          return (
+            <details key={f.id} className="shared">
+              <summary><Tile kind={f.kind} sealed={false} /><span className="grow"><b>{b.title}</b><small>{b.type}</small></span></summary>
+              <dl className="facts">{b.fields.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+              {f.hasFile && <Viewer label="Open the file" name={f.fileName ?? b.title} type={f.fileType ?? 'application/octet-stream'} load={() => api.getPartnerFile(c.id, f.id)} />}
+            </details>
+          )
+        })}
+    </section>
+  )
+}
+
 function ClientEdit({ c, onBack, onSaved, onRemoved }: { c: Client; onBack: () => void; onSaved: () => Promise<void>; onRemoved: () => Promise<void> }) {
   const [name, setName] = useState(c.name ?? '')
   const [num, setNum] = useState(c.phone)
@@ -415,6 +444,7 @@ function ClientEdit({ c, onBack, onSaved, onRemoved }: { c: Client; onBack: () =
     <button className="btn ghost small backbtn" onClick={onBack}><Icon n="back" size={18} />All clients</button>
     <div className="pagehead"><div><h1>{label(c)}</h1><p className="hint">{c.status === 'active' ? 'Active' : 'Invited'}, added {when(c.invitedAt)}</p></div></div>
     <div className="grid3">
+      <ClientFiles c={c} />
       <section className="panel">
         <h2>Client details</h2>
         <form className="stack" onSubmit={e => { e.preventDefault(); run(async () => { await api.editPartnerClient(c.id, name.trim(), num); await onSaved(); setMsg('Saved.') }) }}>
@@ -483,7 +513,7 @@ export function Partner() {
   const remind = async (c: Client) => {
     setErr('')
     try {
-      await navigator.clipboard.writeText(`Namaste${c.name ? ' ' + c.name : ''}, ${me.partnerFirm} has invited you on Vault. Please open the Vault app, sign in with this mobile number and tap Allow. We will then see how many of your renewals are due, never your papers.`)
+      await navigator.clipboard.writeText(`Namaste${c.name ? ' ' + c.name : ''}, ${me.partnerFirm} has invited you on Vault. Please open the Vault app, sign in with this mobile number and tap Allow. We will then see how many of your renewals are due, and can open only the files you choose.`)
       setCopied(c.id)
     } catch { setErr('The reminder could not be copied. Allow copying in your browser and try again.') }
   }
@@ -560,8 +590,8 @@ export function Partner() {
       : shown.length === 0 ? <p className="empty">No client matches. Clear the search or choose another group.</p> : (
       <div className="tablewrap">
         <table className="clients">
-          <thead><tr><th>Client</th><th>Mobile</th><th>Status</th><th>Invited</th><th>Renewals</th><th aria-label="Edit" /></tr></thead>
-          <tbody>{shown.map(c => <tr key={c.id} className="go" onClick={() => setEditId(c.id)}><td><span className="initials">{initials(c.name ?? '') || c.phone.slice(-2)}</span>{c.name ? <b>{c.name}</b> : <small>No name yet</small>}</td><td>{phone(c.phone)}</td><td><span className={'pill ' + (c.status === 'active' ? 'confirmed' : 'waiting')}>{c.status === 'active' ? 'Active' : 'Invited'}</span></td><td>{when(c.invitedAt)}</td><td>{c.status !== 'active' ? <small>Not shared yet</small> : c.renewals ? <span className="pill info">{c.renewals} due</span> : <small>None due</small>}</td><td><button className="btn ghost small" aria-label={'Edit ' + label(c)} onClick={e => { e.stopPropagation(); setEditId(c.id) }}>Edit</button></td></tr>)}</tbody>
+          <thead><tr><th>Client</th><th>Mobile</th><th>Status</th><th>Invited</th><th>Renewals and files</th><th aria-label="Open" /></tr></thead>
+          <tbody>{shown.map(c => <tr key={c.id} className="go" onClick={() => setEditId(c.id)}><td><span className="initials">{initials(c.name ?? '') || c.phone.slice(-2)}</span>{c.name ? <b>{c.name}</b> : <small>No name yet</small>}</td><td>{phone(c.phone)}</td><td><span className={'pill ' + (c.status === 'active' ? 'confirmed' : 'waiting')}>{c.status === 'active' ? 'Active' : 'Invited'}</span></td><td>{when(c.invitedAt)}</td><td>{c.status !== 'active' ? <small>Not shared yet</small> : c.renewals ? <span className="pill info">{c.renewals} due</span> : <small>None due</small>}{c.files.length > 0 && <> <span className="pill confirmed">{c.files.length} {c.files.length === 1 ? 'file' : 'files'}</span></>}</td><td><button className="btn ghost small" aria-label={'Open ' + label(c)} onClick={e => { e.stopPropagation(); setEditId(c.id) }}>Open</button></td></tr>)}</tbody>
         </table>
       </div>
     )}

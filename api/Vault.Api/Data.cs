@@ -104,6 +104,14 @@ public class PartnerClient
     public DateTime InvitedAt { get; set; }
 }
 
+/// <summary>One file a client chose to show a firm they allowed. Readable (not sealed) files only: a firm has no key.</summary>
+public class PartnerFile
+{
+    public long Id { get; set; }
+    public long ClientId { get; set; }
+    public Guid ItemId { get; set; }
+}
+
 /// <summary>An extra paper the claimant sent after a reviewer asked for one.</summary>
 public class ClaimDocument
 {
@@ -229,6 +237,7 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
     public DbSet<ClaimAgreement> ClaimAgreements => Set<ClaimAgreement>();
     public DbSet<LoanRepayment> LoanRepayments => Set<LoanRepayment>();
     public DbSet<PartnerClient> PartnerClients => Set<PartnerClient>();
+    public DbSet<PartnerFile> PartnerFiles => Set<PartnerFile>();
     public DbSet<Investment> Investments => Set<Investment>();
     public DbSet<InvestmentShare> InvestmentShares => Set<InvestmentShare>();
     public DbSet<ClaimDocument> ClaimDocuments => Set<ClaimDocument>();
@@ -266,6 +275,7 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
         b.Entity<PartnerClient>().HasIndex(p => new { p.PartnerPhone, p.Phone }).IsUnique();
         b.Entity<PartnerClient>().HasIndex(p => p.Phone);
         b.Entity<ClaimDocument>().HasIndex(d => d.ClaimId);
+        b.Entity<PartnerFile>().HasIndex(f => new { f.ClientId, f.ItemId }).IsUnique();
         b.Entity<Investment>().HasIndex(i => i.OwnerId);
         b.Entity<InvestmentShare>().HasIndex(s => new { s.InvestmentId, s.MemberId }).IsUnique();
         b.Entity<InvestmentShare>().HasIndex(s => s.MemberId);
