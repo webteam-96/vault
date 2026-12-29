@@ -41,7 +41,7 @@ type Db = {
   firmFiles?: boolean // see addFirmFiles()
 }
 
-const KEY = 'vault-demo-3' // the number changes when the sample data does, so old browsers start again
+const KEY = 'vault-demo-4' // the number changes when the sample data does, so old browsers start again
 const id = () => crypto.randomUUID()
 const iso = (daysFromNow = 0) => new Date(Date.now() + daysFromNow * 864e5).toISOString()
 const dateIn = (days = 0) => new Date(Date.now() + days * 864e5 + 5.5 * 36e5).toISOString().slice(0, 10) // India time, like the server
@@ -70,12 +70,12 @@ function addShared(db: Db) {
   const ramesh = db.users.find(u => u.phone === '9822000001')
   share(ramesh, db.members.find(m => m.ownerId === ramesh?.id && m.phone === '9811100031'), [
     ['Father’s pension papers', 'Bank or investment', 'The pension book is in the steel cupboard at the Satara house.'], ['House tax receipt 2026', 'Bill or receipt', 'Paid at the Satara municipal office in April.'], ['Well and pump agreement', 'Agreement', 'Shared with the neighbouring farm until 2030.']])
-  const sushila: User = { id: id(), phone: '9822000013', name: 'Sushila Joshi' }
+  const sushila: User = { id: id(), phone: '9822000013', name: 'Sushila Rao' }
   if (db.users.some(u => u.phone === sushila.phone)) return
-  const mahesh: Member = { id: id(), ownerId: sushila.id, name: 'Mahesh Joshi', relation: 'Son', phone: '9811100031' }
+  const narendra: Member = { id: id(), ownerId: sushila.id, name: 'Narendra Rao', relation: 'Son', phone: '9811100031' }
   const suman: Member = { id: id(), ownerId: sushila.id, name: 'Suman Patil', relation: 'Daughter', phone: '9822000014' }
-  db.users.push(sushila); db.members.push(mahesh, suman); db.release[sushila.id] = { days: 14, trusted: [mahesh.id, suman.id] }
-  share(sushila, mahesh, [['Health insurance card', 'Insurance policy', 'Show this card at the hospital desk.'], ['Bank locker details', 'Bank or investment', 'The locker key is with the family jeweller’s box.']])
+  db.users.push(sushila); db.members.push(narendra, suman); db.release[sushila.id] = { days: 14, trusted: [narendra.id, suman.id] }
+  share(sushila, narendra, [['Health insurance card', 'Insurance policy', 'Show this card at the hospital desk.'], ['Bank locker details', 'Bank or investment', 'The locker key is with the family jeweller’s box.']])
 }
 
 /** Bank loans and savings for the same family, so there is a net worth to look at. Also splits the old "Gold or silver" kind in two. */
@@ -83,40 +83,40 @@ function addDebts(db: Db) {
   for (const i of db.money ?? []) if (i.kind === 'Gold or silver') i.kind = /silver/i.test(i.name) && !/gold/i.test(i.name) ? 'Silver' : 'Gold'
   if (db.debtsSeeded || !db.moneySeeded) return
   db.debtsSeeded = true
-  const mahesh = db.users.find(u => u.phone === '9811100031')!, aarav = db.users.find(u => u.phone === '9811100003')
-  const link = db.members.find(m => m.ownerId === mahesh.id && m.phone === '9811100003')
+  const narendra = db.users.find(u => u.phone === '9811100031')!, pranav = db.users.find(u => u.phone === '9811100003')
+  const link = db.members.find(m => m.ownerId === narendra.id && m.phone === '9811100003')
   const put = (ownerId: string, kind: string, lender: string, amount: number, left: number, emi: number | null, emiDay: number, rate: number | null, from: number, to: number | null, shared: string[] = []) => (db.debts ??= []).push({
     id: id(), ownerId, kind, lender, amount, left, emi, emiDay, rate, start: from ? dateIn(-from) : null, end: to ? dateIn(to) : null, last4: null, note: null, updatedAt: iso(-3), shared })
-  put(mahesh.id, 'Home loan', 'Sample Housing Finance', 3000000, 1840000, 28500, 5, 8.6, 2900, 2900)
-  put(mahesh.id, 'Car loan', 'Sample Bank', 700000, 265000, 14200, 10, 9.2, 1100, 700)
-  put(mahesh.id, 'Credit card dues', 'Sample Bank', 32400, 32400, null, 18, null, 0, null)
-  if (aarav && link) put(aarav.id, 'Education loan', 'Sample Co-operative Bank', 600000, 410000, 9800, 7, 9.5, 900, 1500, [link.id])
-  const own = (kind: string, name: string, invested: number, value: number | null, ago: number) => db.money!.push({ id: id(), ownerId: mahesh.id, kind, name, invested, value, date: ago ? dateIn(-ago) : null, quantity: null, note: null, updatedAt: iso(-3), shared: [] })
+  put(narendra.id, 'Home loan', 'Sample Housing Finance', 3000000, 1840000, 28500, 5, 8.6, 2900, 2900)
+  put(narendra.id, 'Car loan', 'Sample Bank', 700000, 265000, 14200, 10, 9.2, 1100, 700)
+  put(narendra.id, 'Credit card dues', 'Sample Bank', 32400, 32400, null, 18, null, 0, null)
+  if (pranav && link) put(pranav.id, 'Education loan', 'Sample Co-operative Bank', 600000, 410000, 9800, 7, 9.5, 900, 1500, [link.id])
+  const own = (kind: string, name: string, invested: number, value: number | null, ago: number) => db.money!.push({ id: id(), ownerId: narendra.id, kind, name, invested, value, date: ago ? dateIn(-ago) : null, quantity: null, note: null, updatedAt: iso(-3), shared: [] })
   own('Bank savings', 'Savings account', 340000, null, 0); own('Vehicle', 'Family car', 950000, 620000, 1100)
-  const wife = db.users.find(u => u.phone === '9811100002'), wlink = db.members.find(m => m.ownerId === mahesh.id && m.phone === '9811100002')
+  const wife = db.users.find(u => u.phone === '9811100002'), wlink = db.members.find(m => m.ownerId === narendra.id && m.phone === '9811100002')
   if (wife && wlink) db.money!.push({ id: id(), ownerId: wife.id, kind: 'Silver', name: 'Silver pooja set', invested: 42000, value: 71000, date: dateIn(-1900), quantity: '650 grams', note: null, updatedAt: iso(-3), shared: [wlink.id] })
 }
 
 /** The sample owner's family with investments to look at. It waits until the owner has added the family (src/demo.ts). */
 function addMoney(db: Db) {
-  const mahesh = db.users.find(u => u.phone === '9811100031')
-  const family = db.members.filter(m => m.ownerId === mahesh?.id)
-  if (db.moneySeeded || !mahesh || !['9811100002', '9811100003', '9811100004'].every(p => family.some(m => m.phone === p))) return
+  const narendra = db.users.find(u => u.phone === '9811100031')
+  const family = db.members.filter(m => m.ownerId === narendra?.id)
+  if (db.moneySeeded || !narendra || !['9811100002', '9811100003', '9811100004'].every(p => family.some(m => m.phone === p))) return
   db.moneySeeded = true
-  if (!family.some(m => m.phone === '9822000013')) { const m = { id: id(), ownerId: mahesh.id, name: 'Sushila Joshi', relation: 'Mother', phone: '9822000013' }; db.members.push(m); family.push(m) }
+  if (!family.some(m => m.phone === '9822000013')) { const m = { id: id(), ownerId: narendra.id, name: 'Sushila Rao', relation: 'Mother', phone: '9822000013' }; db.members.push(m); family.push(m) }
   const put = (phone: string, rows: [kind: string, name: string, invested: number, value: number, boughtDaysAgo: number, quantity?: string][]) => {
     const m = family.find(x => x.phone === phone)!
     let u = db.users.find(x => x.phone === phone)
     if (!u) db.users.push(u = { id: id(), phone, name: m.name })
     for (const [kind, name, invested, value, ago, quantity] of rows) (db.money ??= []).push({
-      id: id(), ownerId: u.id, kind, name, invested, value, date: dateIn(-ago), quantity: quantity ?? null, note: null, updatedAt: iso(-3), shared: phone === mahesh.phone ? [] : [m.id],
+      id: id(), ownerId: u.id, kind, name, invested, value, date: dateIn(-ago), quantity: quantity ?? null, note: null, updatedAt: iso(-3), shared: phone === narendra.phone ? [] : [m.id],
     })
   }
   put('9811100003', [['Gold', 'Gold coins', 180000, 236000, 540, '24 grams'], ['Mutual fund', 'Nifty index fund', 240000, 291000, 900, '1,120 units'], ['Shares', 'Bank and IT shares', 95000, 88000, 300, '64 shares']])
   put('9811100002', [['Gold', 'Gold bangles', 320000, 465000, 2100, '46 grams'], ['Fixed deposit', 'Bank fixed deposit', 300000, 318500, 330], ['PPF, EPF or NPS', 'PPF account', 450000, 612000, 2900]])
   put('9822000013', [['Fixed deposit', 'Senior citizen deposit', 500000, 541000, 400], ['Gold', 'Gold chain', 60000, 142000, 5200, '14 grams']])
   const own = (kind: string, name: string, invested: number, value: number, ago: number, quantity: string | null = null) =>
-    db.money!.push({ id: id(), ownerId: mahesh.id, kind, name, invested, value, date: dateIn(-ago), quantity, note: null, updatedAt: iso(-3), shared: [] })
+    db.money!.push({ id: id(), ownerId: narendra.id, kind, name, invested, value, date: dateIn(-ago), quantity, note: null, updatedAt: iso(-3), shared: [] })
   own('Mutual fund', 'Large cap fund', 400000, 528000, 1500, '2,310 units'); own('Property', 'Shop, Laxmi Road', 3500000, 5200000, 4300)
 }
 
@@ -143,7 +143,7 @@ function seed(): Db {
   const both = (daysAgo: number) => REVIEWERS.map(phone => ({ phone, at: iso(-daysAgo) }))
 
   // The sample owner from "See a demo" (9811100031) is this person's brother and this firm's invited client.
-  const ramesh = owner('Ramesh Kulkarni', '9822000001', 14, [['Anita Kulkarni', 'Wife', '9822000011'], ['Rohan Kulkarni', 'Son', '9822000012'], ['Mahesh Joshi', 'Brother', '9811100031']])
+  const ramesh = owner('Ramesh Rao', '9822000001', 14, [['Anita Rao', 'Wife', '9822000011'], ['Rohan Rao', 'Son', '9822000012'], ['Narendra Rao', 'Brother', '9811100031']])
   paper(ramesh.u.id, 'Family land papers, Satara', 'Property paper', null, 'now', [{ id: ramesh.ms[2].id }])
   paper(ramesh.u.id, 'Car insurance', 'Insurance policy', 8)
   paper(ramesh.u.id, 'Term policy', 'Insurance policy', 19)
@@ -176,9 +176,9 @@ function seed(): Db {
 
   const firm = Object.keys(PARTNERS)[0]
   const client = (phone: string, status: string, daysAgo: number, name: string | null = null) => db.clients.push({ id: db.n++, partnerPhone: firm, phone, name, status, invitedAt: iso(-daysAgo) })
-  client(ramesh.u.phone, 'active', 40, 'Ramesh Kulkarni'); client(lata.u.phone, 'active', 33, 'Lata Deshmukh'); client(gopal.u.phone, 'active', 21, 'Gopal Iyer')
+  client(ramesh.u.phone, 'active', 40, 'Ramesh Rao'); client(lata.u.phone, 'active', 33, 'Lata Deshmukh'); client(gopal.u.phone, 'active', 21, 'Gopal Iyer')
   client(vinod.u.phone, 'active', 18, 'Vinod Agarwal'); client(shobha.u.phone, 'active', 12, 'Shobha Menon'); client(rekha.u.phone, 'active', 6, 'Rekha Pandey')
-  client('9811100031', 'invited', 2, 'Mahesh Joshi'); client('9833300007', 'invited', 9, 'Sunil Gokhale'); client('9833300008', 'invited', 15, 'Farhan Qureshi'); client('9833300010', 'invited', 4, 'Kavita Shinde')
+  client('9811100031', 'invited', 2, 'Narendra Rao'); client('9833300007', 'invited', 9, 'Sunil Gokhale'); client('9833300008', 'invited', 15, 'Farhan Qureshi'); client('9833300010', 'invited', 4, 'Kavita Shinde')
   client('9833300011', 'invited', 1, 'Leela Rao'); client('9833300009', 'declined', 26, 'Prakash Menon'); client('9833300012', 'declined', 30, 'Usha Bhatt')
   addShared(db)
   addFirmFiles(db)

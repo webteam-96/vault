@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { animate, motion } from 'motion/react'
 import { OtpVerification, type OtpVerificationProps, type VerifyResult } from './otp/OtpVerification'
+import { Menu } from './menu'
 import { rupee } from './store'
 
 // One hand-drawn icon set: 24 grid, 1.75 stroke, round joins.
@@ -28,6 +29,9 @@ const P: Record<string, string> = {
   alert: 'M12 3l10 18H2z M12 10v5 M12 18v.5',
   upload: 'M12 16V4 M7 9l5-5 5 5 M4 20h16',
   x: 'M6 6l12 12 M18 6L6 18',
+  menu: 'M4 7h16 M4 12h16 M4 17h16',
+  gear: 'M4 8h9 M17 8h3 M4 16h3 M11 16h9 M13 8a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M7 16a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+  moon: 'M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z',
   list: 'M4 6h16 M4 12h16 M4 18h16',
   user: 'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8 M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7',
   search: 'M11 18a7 7 0 1 0 0-14a7 7 0 0 0 0 14 M16 16l5 5',
@@ -99,14 +103,15 @@ function TabBar() {
 }
 
 export function Screen({ title, back, children, foot, tabs, tone }: {
-  title?: string; back?: string; children: ReactNode; foot?: ReactNode; tabs?: boolean; tone?: string
+  title?: string; back?: string | (() => void); children: ReactNode; foot?: ReactNode; tabs?: boolean; tone?: string
 }) {
   return (
     <div className={'screen ' + (tone ?? '')}>
-      {title && (
+      {(title || back) && (
         <header className="bar">
-          {back && <a className="iconbtn" href={'#' + back} aria-label="Back"><Icon n="back" /></a>}
-          <h1>{title}</h1>
+          {typeof back === 'string' ? <a className="iconbtn" href={'#' + back} aria-label="Back"><Icon n="back" /></a> : back && <button className="iconbtn" onClick={back} aria-label="Back"><Icon n="back" /></button>}
+          {title && <h1>{title}</h1>}
+          {tabs && title && <Menu />}
         </header>
       )}
       <main className="body">{children}</main>

@@ -51,6 +51,10 @@
   tabs. 34/34 web tests, 101/101 API tests. Verified in Chrome at 390x700 and 1440x900 with sample data; the database
   upgrade on a copy of the old file. Not checked: the new pages against the real server, a real phone.
 
+- [x] Photo reading made robust (sideways, upside down, tilted, dark, small card: 13 of 13 made-up test pictures), app menu,
+  back button on every inner page, new sample names. 41/41 web, 101/101 API tests, Chrome at 390x700 and 1440x900.
+  Not checked: real cards, a real phone.
+
 ## Not done
 - Phase 4 still open: Aadhaar eSign (needs a provider), sending the link by SMS (needs a provider; the owner
   copies the link for now, and it is shown only once), editing a loan (delete and record again instead).

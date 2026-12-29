@@ -87,3 +87,5 @@
 - 2026-12-29: Net worth = value today of everything owned (plus money lent and not repaid) minus the balance left on loans and cards. The EMI never counts. A disputed loan counts on neither side. It is worked out in the browser (src/networth.ts), not stored.
 - 2026-12-29: Bank loans are a separate table from loans between people: a bank does not confirm by link. "I paid this month's EMI" takes the whole EMI off the balance, though part is interest, and the page says so.
 - 2026-12-29: When adding a file the person picks the document first. If the file reads as another document we suggest the change, never make it.
+- 2026-12-29: A photo is read in passes: find which way is up, then crop to the words, straighten by the slope of the lines, even out the light, and read again. Slower (about 3 to 12 s) but it finds the details on ordinary phone photos.
+- 2026-12-29: The sample data has new names (user request), so its key went up to vault-demo-4. The older data is left in the browser, unused.

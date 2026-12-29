@@ -76,7 +76,7 @@ The list on the left (or "All screens" on a phone) jumps to any of the 33 screen
 
 ## Showing a demo
 
-On the mobile app's Welcome screen press "See a demo with sample data". It opens a sample account (Mahesh Joshi)
+On the mobile app's Welcome screen press "See a demo with sample data". It opens a sample account (Narendra Rao)
 with 6 papers, 3 family members and 5 loans. The data is real and saved in the local database; pressing the button
 again opens the same account. The button exists only when you run the app with `npx vite` (development).
 To sign in to it by hand: mobile 9811100031, password `demovault2026`.

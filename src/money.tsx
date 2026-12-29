@@ -82,7 +82,7 @@ export function Money() {
   const shares = (id: string) => s.familyMoney.some(f => f.memberId === id) || s.familyDebts.some(f => f.memberId === id)
   const sharing = s.members.filter(m => shares(m.id)), quiet = s.members.filter(m => !shares(m.id))
   return (
-    <Screen title="Investments" tabs foot={<a className="btn" href="#/money-new">Add an investment</a>}>
+    <Screen title="Investments" back="/home" tabs foot={<a className="btn" href="#/money-new">Add an investment</a>}>
       {(all.assets > 0 || all.debts > 0) && <NetWorth t={all} title={sharing.length ? 'Family net worth' : 'Your net worth'} />}
       <h2>{sharing.length ? 'By person' : 'Your investments'}</h2>
       <div className="people">

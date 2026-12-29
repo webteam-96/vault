@@ -37,7 +37,7 @@ export function BankLoans() {
   const { s } = useStore()
   const open = s.debts.filter(l => l.left > 0), emi = open.reduce((a, l) => a + (l.emi ?? 0), 0)
   return (
-    <Screen title="Loan tracker" tabs foot={<a className="btn" href="#/bank-loan-new">Add a bank loan</a>}>
+    <Screen title="Loan tracker" back="/home" tabs foot={<a className="btn" href="#/bank-loan-new">Add a bank loan</a>}>
       <LoanTabs bank />
       {s.debts.length === 0 ? <p className="empty">No bank loans yet. Add a home, car, gold or education loan, or what you owe on a credit card. We remind you before each EMI.</p> : <>
         <div className="ledger">

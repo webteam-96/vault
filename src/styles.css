@@ -602,6 +602,7 @@ a.ledger:active > span { scale: .96; }
 
 /* Account lives behind the round initials button on Home. */
 .hello > .heroend { display: flex; gap: 10px; }
+.hero .menubtn { color: inherit; } .dash .menubtn { display: none; }
 .hero .iconbtn.me { background: #fdeee9; color: #7a1730; font-weight: 700; font-size: 15px; text-decoration: none; }
 .profile { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 20px; background: var(--wine); color: #fdeee9; animation: rise .5s var(--out) both; }
 .profile .initials { width: 56px; height: 56px; font-size: 20px; background: #fdeee9; color: #7a1730; }
@@ -1075,3 +1076,23 @@ small.when { flex: none; font-weight: 600; }
 .dropzone.small > .pair { width: 100%; max-width: 420px; pointer-events: auto; }
 .dropzone.small .btn { width: 100%; min-width: 0; }
 .dropzone.small > small { max-width: 44ch; }
+
+/* The mobile app's menu, from the right edge of the phone frame. */
+.menubtn { flex: none; margin-left: auto; border: 0; background: none; color: inherit; cursor: pointer; }
+.bar:has(.menubtn) { padding-right: 12px; }
+.dash .screen:has(.tabbar) .bar > [aria-label='Back'] { display: none; }
+.dash .bar:has(.menubtn) { padding-left: 32px; }
+dialog.menu { width: min(320px, 86vw); height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border-radius: 24px 0 0 24px; overflow: auto; overscroll-behavior: contain; }
+.menu[open] { animation: menuin .28s var(--out); }
+@keyframes menuin { from { translate: 60px 0; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .menu[open] { animation: none; } }
+.menuin { min-height: 100%; padding: 0 8px 20px; }
+.menu header { display: flex; align-items: center; margin: 0 -8px 8px; padding: 20px 8px 18px 20px; background: var(--wine); color: #fdeee9; }
+.menu header a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+.menu header .grow { display: grid; min-width: 0; } .menu header small { color: #fbe3dd; }
+.menu header .initials { width: 50px; height: 50px; background: #fdeee9; color: #7a1730; overflow: hidden; }
+.menu header .iconbtn { border: 0; background: none; color: inherit; cursor: pointer; }
+.menu .row { min-height: 46px; padding-block: 5px; border: 0; border-radius: 14px; color: var(--ink); animation: none; font: inherit; }
+.menu h2 { margin: 12px 14px 4px; font: 600 15px/1.4 inherit; font-family: inherit; font-size: 15px; font-weight: 600; color: var(--muted); }
+.count { min-width: 24px; padding: 2px 7px; border-radius: 99px; background: var(--fill); color: var(--on); font-size: 13px; font-style: normal; font-weight: 600; text-align: center; }
+@media (max-width: 420px) { .hero .hello { gap: 10px; } .hero .hello h1 { font-size: 27px; } }

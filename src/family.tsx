@@ -67,7 +67,7 @@ const NoOne = () => <p className="empty">No one here yet. Add the people you wou
 export function FamilyCards() {
   const { s } = useStore()
   return (
-    <Screen title="Family members" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}>
+    <Screen title="Family members" back="/home" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}>
       {s.members.length === 0 && <NoOne />}
       <div className="people">{s.members.map(m => <Person key={m.id} m={m} />)}</div>
       <ReleaseRow />
@@ -81,13 +81,13 @@ export function Family() {
   const { s, up } = useStore()
   const m = s.members.find(x => x.id === s.familyAt?.id) ?? s.members[0], tab = s.familyAt?.tab ?? 'files'
   const picks = usePicks(m?.id ?? '', () => {})
-  if (!m) return <Screen title="Family members" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}><NoOne /></Screen>
+  if (!m) return <Screen title="Family members" back="/home" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}><NoOne /></Screen>
   const first = m.name.split(' ')[0], show = (at: { id?: string; tab?: string }) => { picks.reset(); up({ familyAt: { id: m.id, tab, ...at } }) }
   const files = s.items.filter(i => i.who !== 'me' && i.members.includes(m.id)).sort((a, b) => Number(a.who === 'after') - Number(b.who === 'after'))
   const now = files.filter(i => i.who === 'now').length
   const money = s.familyMoney.find(x => x.memberId === m.id)?.items ?? [], debts = s.familyDebts.find(x => x.memberId === m.id)?.items ?? [], sum = memberSheet(s, m.id)
   return (
-    <Screen title="Family members" tabs foot={tab === 'access' ? picks.foot : undefined}>
+    <Screen title="Family members" back="/home" tabs foot={tab === 'access' ? picks.foot : undefined}>
       <div className="chooser" role="group" aria-label="Choose a person">
         {s.members.map(x => <button key={x.id} aria-pressed={x === m} onClick={() => show({ id: x.id })}><i aria-hidden="true">{letters(x.name)}</i><span>{x.name.split(' ')[0]}</span></button>)}
         <a href="#/invite"><i aria-hidden="true"><Icon n="plus" size={22} /></i><span>Invite</span></a>
@@ -275,7 +275,7 @@ export function Alert() {
 }
 
 export const Cancelled = () => (
-  <Screen tone="center" foot={<a className="btn" href="#/home">Back to home</a>}>
+  <Screen tone="center" back="/home" foot={<a className="btn" href="#/home">Back to home</a>}>
     <Icon n="check" size={48} />
     <h1>Claim cancelled</h1>
     <p>Nothing was shared. Your vault is exactly as you left it.</p>

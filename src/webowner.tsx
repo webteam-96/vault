@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { fmt, go, inDays, reminders, rupee, useStore, whoText, type State } from './store'
 import { LoanTabs } from './bankloans'
-import { AddSteps } from './add'
+import { useAddSteps } from './add'
 import { familySheet, signed } from './money'
 import { left } from './networth'
 import { Agree, FamilyCards, isOpen, mustAgree, Paused } from './family'
@@ -87,10 +87,11 @@ function OwnerHome() {
 
 function OwnerAdd() {
   const { s } = useStore()
+  const { body } = useAddSteps()
   return (
     <main>
       <div className="pagehead"><h1>Add a file</h1></div>
-      <AddSteps />
+      {body}
       {s.items.length > 0 && <>
         <div className="headrow"><h2>Added recently</h2><a href="#/vault">See all {s.items.length}</a></div>
         <div className="papergrid">{s.items.slice(0, 4).map(i => <a className="papercard" key={i.id} href={'#/item/' + i.id}><Tile kind={i.kind} sealed={i.sealed} /><b>{i.title}</b><small>{i.type}</small></a>)}</div>

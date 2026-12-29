@@ -8,12 +8,14 @@ import { Face, PhotoField } from './photo'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
 import { familySheet, signed } from './money'
-import { AddSteps } from './add'
+import { useAddSteps } from './add'
+import { Menu } from './menu'
 import { left } from './networth'
 import { DOCS, keep, opened, shownFields, TYPES, type Values, type DocField } from './doctypes'
 import { detect, extract } from './extract'
 import { DEMO as SAMPLE, openDemo, renewPassword } from './demo'
 const DEMO_PHONE = SAMPLE.phone
+const OPENED = DEMO_PHONE + ' v4' // the number goes up with KEY in fake.ts, so new sample data opens by itself once
 
 const MAX_FILE = 8 * 1024 * 1024
 
@@ -39,8 +41,8 @@ export function Welcome() {
   // The first visit opens the sample account by itself, so nobody starts on an empty app. After signing out it stays out.
   useEffect(() => {
     if (signedIn) return go('/home') // someone already signed in has no use for the Welcome screen
-    if (!(import.meta.env.DEV || DEMO) || localStorage.getItem('vault-sample-opened') === DEMO_PHONE) return
-    void demo().then(() => localStorage.setItem('vault-sample-opened', DEMO_PHONE))
+    if (!(import.meta.env.DEV || DEMO) || localStorage.getItem('vault-sample-opened') === OPENED) return
+    void demo().then(() => localStorage.setItem('vault-sample-opened', OPENED))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Screen tone="welcome" foot={signedIn ? <a className="btn light" href="#/home">Open my vault</a> : <>
@@ -259,7 +261,7 @@ export function Home() {
           <span><h1>Namaste{s.name ? ', ' + s.name.split(' ')[0] : ''}</h1><small>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</small></span>
           <span className="heroend">
             <a className="iconbtn" href="#/reminders" aria-label="Reminders"><Icon n="bell" /></a>
-            <a className="iconbtn me" href="#/account" aria-label="Your account"><Face photo={s.photo} initials={initials(s.name)} /></a>
+            <Menu />
           </span>
         </div>
         <a className="findbar" href="#/vault"><Icon n="search" size={20} />Search your vault</a>
@@ -362,7 +364,7 @@ export function Vault() {
   const [q, setQ] = useState('')
   const items = q.trim() ? s.items.filter(i => matches(i, q)) : s.items.filter(i => i.tab === tab)
   return (
-    <Screen title="My vault" tabs>
+    <Screen title="My vault" back="/home" tabs>
       {s.items.length > 0 && <label className="search"><Icon n="search" size={18} /><input type="search" placeholder="Search your vault" aria-label="Search your vault" value={q} onChange={e => setQ(e.target.value)} /></label>}
       <div className="tabs" role="tablist" hidden={!!q.trim()}>
         {(['family', 'business'] as const).map(t => (
@@ -468,7 +470,10 @@ export function useStart() {
   return { err, start, note }
 }
 
-export const Add = () => <Screen title="Add a file" back="/vault"><AddSteps /></Screen>
+export function Add() {
+  const { body, back } = useAddSteps()
+  return <Screen title="Add a file" back={back ?? '/vault'}>{body}</Screen>
+}
 
 export function Photo() {
   const { s, up } = useStore()
@@ -508,7 +513,7 @@ export function Details() {
   const [typed, setTyped] = useState<Values>(() => d.editing ? was.values : d.raw?.values ? { ...Object.fromEntries((DOCS[was.type]?.[was.doc] ?? []).map(f => [f.id, ''])), ...was.values } : {})
   const [more, setMore] = useState(was.extra)
   const [text, setText] = useState('')
-  const [read, setRead] = useState<'' | 'reading' | 'done' | 'locked' | 'wrong' | 'failed'>('')
+  const [read, setRead] = useState<'' | 'reading' | 'done' | 'locked' | 'wrong' | 'failed' | 'old'>('')
   const chosen = useRef(!!was.type) // the person's own choice of document is never changed
   const look = async (password?: string) => {
     if (!d.file) return
@@ -519,7 +524,7 @@ export function Details() {
       const k = detect(words)
       if (k && !chosen.current) { setType(k.type); setDoc(k.doc) }
       setText(words); setRead('done')
-    } catch (e) { setRead((e as Error).message === 'This PDF has a password.' ? ((e as { wrong?: boolean }).wrong ? 'wrong' : 'locked') : 'failed') }
+    } catch (e) { setRead(/dynamically imported|module script/i.test((e as Error).message) ? 'old' : (e as Error).message === 'This PDF has a password.' ? ((e as { wrong?: boolean }).wrong ? 'wrong' : 'locked') : 'failed') }
   }
   useEffect(() => { if (paper && !d.editing) look() }, [])
   const found = useMemo(() => (text && doc ? extract(type, doc, text) : {}), [text, type, doc])
@@ -558,11 +563,12 @@ export function Details() {
   return (
     <Screen title={d.editing ? 'Edit details' : 'Check the details'} back={d.editing ? '/item/' + d.editId : '/add'} foot={<><p role="alert" className="err">{err}</p><button className="btn" disabled={busy || !ready} onClick={next}>{busy ? 'Saving…' : d.editing ? 'Save' : 'Continue'}</button></>}>
       {paper && !d.editing && <div className="preview">{url ? <img src={url} alt="" /> : <Doc big />}</div>}
-      {read === 'reading' && <p className="banner" role="status"><i className="spin" /><span><b>Reading your file…</b> This can take a few seconds. You can start typing.</span></p>}
+      {read === 'reading' && <p className="banner" role="status"><i className="spin" /><span><b>Reading your file…</b> This can take up to 20 seconds. You can start typing.</span></p>}
       {read === 'done' && <p className="banner" role="status"><Icon n={got ? 'check' : 'eye'} /><span>{!doc ? <><b>Which document is this?</b> Choose it below, and we will fill in what we can read.</>
         : got ? <><b>We filled in {got} of {form.length} details.</b> Please check them{got < form.length ? ' and type the rest' : ''}.</> : <><b>We could not read the details.</b> Please type them below.</>}</span></p>}
       {looks && looks.doc !== doc && <div className="banner bad"><Icon n="alert" /><span><b>This looks like: {looks.doc}.</b> You chose: {doc}. <button type="button" className="textlink" onClick={() => { pick(looks.type, looks.doc); if (title === doc) setTitle(looks.doc) }}>Change it to {looks.doc}</button></span></div>}
-      {read === 'failed' && <p className="banner" role="status"><Icon n="alert" /><span><b>We could not read this file.</b> Please type the details below.</span></p>}
+      {read === 'failed' && <p className="banner" role="status"><Icon n="alert" /><span><b>We could not read this file.</b> Use a clear JPG, PNG or PDF, or type the details below. <button type="button" className="textlink" onClick={() => look()}>Try again</button></span></p>}
+      {read === 'old' && <p className="banner bad" role="alert"><Icon n="alert" /><span><b>Vault was updated while this page was open.</b> Reload it, then add the file again. <button type="button" className="textlink" onClick={() => location.reload()}>Reload</button></span></p>}
       {(read === 'locked' || read === 'wrong') && (
         <form className="panel unlock" onSubmit={e => { e.preventDefault(); look(new FormData(e.currentTarget).get('pdfpass') as string) }}>
           <Field label="This PDF has a password" hint="For an e-Aadhaar: the first 4 letters of the name in capitals, then the year of birth. We do not save it."><input name="pdfpass" required autoComplete="off" /></Field>
@@ -690,11 +696,12 @@ export function SealChoice() {
 }
 
 export function Saved() {
-  const { s } = useStore()
+  const { s, up } = useStore()
   const i = s.items.find(x => x.id === s.newId) ?? s.items[0]
+  useEffect(() => up({ draft: {} }), []) // the next file starts from the first step
   if (!i) return <Screen title="Item saved" back="/vault"><p className="empty">Nothing has been saved yet.</p></Screen>
   return (
-    <Screen foot={<a className="btn" href="#/vault">Go to my vault</a>} tone="center">
+    <Screen back="/vault" foot={<a className="btn" href="#/vault">Go to my vault</a>} tone="center">
       <SealAnim sealed={i.sealed} />
       <h1>{i.sealed ? 'Sealed and saved' : 'Saved'}</h1>
       <p><b>{i.title}</b> is in your {i.tab === 'family' ? 'Family' : 'Business'} vault.</p>

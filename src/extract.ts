@@ -34,15 +34,17 @@ const KIND: [RegExp, string, string][] = [
 ]
 export function detect(text: string): { type: string; doc: string } | undefined {
   const k = KIND.find(([re]) => re.test(text))
-  return k && { type: k[1], doc: k[2] }
+  if (k) return { type: k[1], doc: k[2] }
+  // The heading of an Aadhaar card is small and often unreadable; its number and the VID are not.
+  if (/\b\d{4} \d{4} \d{4}\b[\s\S]*\bVID\b|\b(dob|birth)\b[\s\S]{0,80}\b\d{4} \d{4} \d{4}\b/i.test(text)) return { type: 'Identity document', doc: 'Aadhaar card' }
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 /** Every real date in the words, as yyyy-mm-dd. Indian papers write the day first. */
 export function dates(s: string): string[] {
-  const re = /\b(\d{1,2}) ?[/.-] ?(\d{1,2}) ?[/.-] ?(\d{4})\b|\b(\d{1,2})(?:st|nd|rd|th)?[ ./-]*([a-z]{3})[a-z]*[ .,/-]*(\d{4})\b|\b(\d{4})-(\d{2})-(\d{2})\b/gi
+  const re = /\b(\d{1,2}) ?[/.-] ?(\d{1,2}) ?[/.-] ?(\d(?: ?\d){3})\b|\b(\d{1,2})(?:st|nd|rd|th)?[ ./-]*([a-z]{3})[a-z]*[ .,/-]*(\d{4})\b|\b(\d{4})-(\d{2})-(\d{2})\b/gi
   return [...s.matchAll(re)].map(m => {
-    const [y, mo, d] = m[1] ? [m[3], +m[2], +m[1]] : m[4] ? [m[6], MONTHS.indexOf(m[5].toLowerCase()) + 1, +m[4]] : [m[7], +m[8], +m[9]]
+    const [y, mo, d] = m[1] ? [m[3].replace(/ /g, ''), +m[2], +m[1]] : m[4] ? [m[6], MONTHS.indexOf(m[5].toLowerCase()) + 1, +m[4]] : [m[7], +m[8], +m[9]]
     const iso = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
     const real = new Date(iso + 'T00:00Z')
     return +y >= 1900 && +y < 2100 && !isNaN(+real) && real.toISOString().startsWith(iso) ? iso : ''
@@ -59,10 +61,26 @@ const words = (s: string) => {
 }
 /** A person's or firm's name: no digits, and no leftovers of badly read letters around it. */
 const name = (s: string) => {
-  const m = s.match(/[A-Z][A-Za-z.']*(?: [A-Z][A-Za-z.']*)+/g)?.sort((a, b) => b.length - a.length)[0]
+  const m = s.match(/[A-Z][A-Za-z.']*(?: [A-Z][A-Za-z.']*)+/g)?.sort((a, b) => b.length - a.length)[0].replace(/ ([A-Z])\1$/, '')
   return m && !/\b(government|india|department|name|father|husband|date|birth|address|number|card|authority|signature)\b/i.test(m) ? m : undefined
 }
 const code = (s: string) => s.match(/\b(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}[A-Z0-9]\b/i)?.[0]
+
+const DIGIT: Record<string, string> = { O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', S: '5', G: '6', B: '8' }
+const LETTER: Record<string, string> = { 0: 'O', 1: 'I', 2: 'Z', 5: 'S', 6: 'G', 8: 'B' }
+/** A number with a fixed pattern (A = letter, 9 = digit), even when a photo split it with a space or mixed up O and 0. */
+export function fixed(lines: string[], pattern: string, ok: RegExp): string | undefined {
+  for (const l of lines) {
+    const parts = l.toUpperCase().split(/[\s-]+/)
+    for (let i = 0; i < parts.length; i++) for (let n = 1; n <= 4; n++) {
+      const raw = parts.slice(i, i + n).join('')
+      if (raw.length !== pattern.length || !/^[A-Z0-9]+$/.test(raw)) continue
+      const x = [...raw].map((c, k) => (pattern[k] === '9' ? DIGIT[c] : LETTER[c]) ?? c).join('')
+      // Most of the digits must really be digits, or an ordinary word would pass.
+      if ([...raw].filter((c, k) => pattern[k] === '9' && /\d/.test(c)).length * 4 >= pattern.replace(/A/g, '').length * 3 && ok.test(x)) return x
+    }
+  }
+}
 
 /** What stands after a label, on the same line or the one below it. */
 function after<T>(lines: string[], label: RegExp, take: (s: string) => T | undefined): T | undefined {
@@ -82,7 +100,8 @@ const pinned = (lines: string[]) => { // an address runs over several lines, and
   const got: string[] = []
   for (const l of [lines[i].replace(/^.*?address[^:a-z]*:?/i, ''), ...lines.slice(i + 1, i + 6)]) {
     if (got.length && /^[a-z][a-z /.]{2,30}:/i.test(l)) break
-    if (words(l)) got.push(words(l)!)
+    const x = words(l)?.replace(/^[S35]\/[O0]\b/, 'S/O').replace(/(\b\d{3} ?\d{3}\b).*$/, '$1').replace(/,\s*\W*\w{0,2}\W*$/, '')
+    if (x && (got.length || x.length > 3)) got.push(x)
     if (/\b\d{3} ?\d{3}\b/.test(l)) break
   }
   return got.join(', ').slice(0, 120) || undefined
@@ -136,19 +155,20 @@ const COMMON: Record<string, Find> = {
 const OWN: Record<string, Record<string, Find>> = {
   'Aadhaar card': {
     // The English name is printed on the line above the date of birth.
-    holder: (l, t) => { const i = l.findIndex(x => /\bdob\b|date of birth|year of birth|\bbirth\b/i.test(x)); for (let j = i - 1; j >= 0 && j > i - 4; j--) { const n = name(l[j]); if (n) return n } return i < 0 ? COMMON.holder(l, t) : undefined },
+    holder: (l, t) => { const i = l.findIndex(x => /\bdob\b|date of birth|year of birth|\bbirth\b/i.test(x) || dates(x).length > 0); for (let j = i - 1; j >= 0 && j > i - 4; j--) { const n = name(l[j]); if (n) return n } return i < 0 ? COMMON.holder(l, t) : undefined },
+    born: (l, t) => born(l, t) ?? dates(t).sort()[0], // the label is often unreadable; any other date on the card is later
     // Only the last four are ever taken. A 16-digit number is the VID, not the Aadhaar number.
     last4: (_, t) => t.replace(/\b\d{4} ?\d{4} ?\d{4} ?\d{4}\b/g, '').match(/(?:\b\d{4}|[X*]{4}) ?(?:\d{4}|[X*]{4}) ?(\d{4})\b/i)?.[1],
   },
   'PAN card': {
-    pan: (_, t) => t.match(/\b[A-Z]{5}\d{4}[A-Z]\b/)?.[0], born,
+    pan: l => fixed(l, 'AAAAA9999A', /^[A-Z]{3}[PCHABGJLFT][A-Z]\d{4}[A-Z]$/), born,
     holder: (l, t) => COMMON.holder(l.filter(x => !/father/i.test(x)), t) ?? (i => i < 0 ? undefined : l.slice(i + 1, i + 5).map(name).find(Boolean))(l.findIndex(x => /income ?tax/i.test(x))),
   },
   'Passport': {
     holder: (_, t) => mrz(t).holder, passport: (_, t) => mrz(t).passport ?? t.match(/\b[A-Z]\d{7}\b/)?.[0], born: (l, t) => mrz(t).born ?? born(l, t),
     issued: day(/date of issue/i), due: (l, t) => mrz(t).due ?? day(/date of expiry/i, true)(l, t),
   },
-  'Driving licence': { dl: like(/\b[A-Z]{2}[ -]?\d{2}[ -]?(?:19|20)\d{2}[ -]?\d{7}\b/) },
+  'Driving licence': { dl: first(like(/\b[A-Z]{2}[ -]?\d{2}[ -]?(?:19|20)\d{2}[ -]?\d{7}\b/), l => fixed(l, 'AA9999999999999', /^[A-Z]{2}\d{2}(19|20)\d{9}$/)?.replace(/^(.{4})/, '$1 ')) },
   'Voter ID card': { epic: like(/\b[A-Z]{3}\d{7}\b/), holder: first(lab(/elector'?.?s? name/i, name), COMMON.holder) },
   'Other identity document': { number: lab(/(?:no|number|id)\b\.?/i, code) },
   'Business licence or registration': { holder: first(lab(/(?:legal|trade|business|enterprise)[a-z ]* name|name of (?:the )?(?:business|establishment|enterprise|shop)/i)) },

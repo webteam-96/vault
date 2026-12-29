@@ -19,7 +19,7 @@ export function Loans() {
   const shown = ofType.filter(l => !s.loanStatus || statusOf(l) === s.loanStatus)
   useEffect(() => { refresh().catch(() => {}) }, []) // the other person may have answered since this was last loaded
   return (
-    <Screen title="Loan tracker" tabs foot={<a className="btn" href="#/loan-new">Record a loan</a>}>
+    <Screen title="Loan tracker" back="/home" tabs foot={<a className="btn" href="#/loan-new">Record a loan</a>}>
       <LoanTabs />
       <div className="ledger">
         <span><small>You have lent</small><b>{rupee(owed(s, 'lent'))}</b></span>
@@ -90,7 +90,7 @@ export function LoanSent() {
   const url = linkUrl(s.lastLink)
   const text = encodeURIComponent(`${message(l)} ${url}`)
   return (
-    <Screen tone="center" foot={<a className="btn ghost" href="#/loans">Back to loans</a>}>
+    <Screen tone="center" back="/loans" foot={<a className="btn ghost" href="#/loans">Back to loans</a>}>
       <span className="waiting-dot" aria-hidden="true"><Icon n="clock" size={36} /></span>
       <h1>Send this link to {l.person}</h1>
       <p>Your loan of <b>{rupee(l.amount)}</b> is waiting for their answer.</p>

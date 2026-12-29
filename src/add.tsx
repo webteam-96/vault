@@ -8,18 +8,20 @@ import { Icon } from './ui'
 
 const ICON: Record<string, string> = { 'Identity document': 'user', 'Insurance policy': 'shield', 'Property paper': 'home', 'Bank or investment': 'bank', 'Agreement': 'note', 'Bill or receipt': 'loans', 'Other': 'file' }
 
-export function AddSteps() {
-  const { up } = useStore()
+export function useAddSteps(): { body: ReactNode; back?: () => void } {
+  const { s, up } = useStore()
+  const was = s.draft.file && !s.draft.editing && s.draft.raw?.doc && !s.draft.raw.values ? s.draft : undefined // back from the next page
   const { err, start, note } = useStart()
-  const [type, setType] = useState('')
-  const [doc, setDoc] = useState('')
+  const [type, setType] = useState(was?.type ?? '')
+  const [doc, setDoc] = useState(was?.raw?.doc ?? '')
   const [skip, setSkip] = useState(false)
   const [over, setOver] = useState(false)
   const step = skip || doc ? 3 : type ? 2 : 1
   const begin = (kind: 'photo' | 'file', to: string, file?: File) => start(kind, to, file, doc ? { type, doc } : undefined)
   const head = (n: number, title: string) => <h2 className="stephead"><i>{n}</i>{title}</h2>
   const done = (n: number, what: string, change: () => void): ReactNode => <button className="stepdone" onClick={change}><i><Icon n="check" size={16} /></i><b>{what}</b><span>Change<span className="sr"> step {n}</span></span></button>
-  return (
+  const back = doc ? () => setDoc('') : type ? () => setType('') : skip ? () => setSkip(false) : undefined
+  return { back, body: (
     <div className="steps3">
       {step === 1 && <>
         {head(1, 'What type of file is it?')}
@@ -45,5 +47,5 @@ export function AddSteps() {
       </>}
       <p role="alert" className="err">{err}</p>
     </div>
-  )
+  ) }
 }

@@ -34,3 +34,18 @@ describe('reading details from a document', () => {
     expect(extract('Identity document', 'Aadhaar card', 'blurred xx 12')).toEqual({})
   })
 })
+
+describe('words from a photo, with the mistakes a reader makes', () => {
+  it('joins a number that was split by a wrong space', () => {
+    expect(extract('Identity document', 'PAN card', 'INCOME TAX DEPARTMENT\nPermanent Account Number Card\nABCPR1 234K\nName\nNARENDRA RAO')).toMatchObject({ pan: 'ABCPR1234K', holder: 'NARENDRA RAO' })
+    expect(extract('Identity document', 'Driving licence', 'DL No : MH12 201 10012345\nIssue Date : 02-05-2011 a')).toMatchObject({ dl: 'MH12 20110012345' })
+  })
+  it('corrects O for 0 and I for 1 in a PAN, by place', () => expect(extract('Identity document', 'PAN card', 'A8CPR I234K').pan).toBe('ABCPR1234K'))
+  it('does not take ordinary words for a PAN', () => expect(extract('Identity document', 'PAN card', 'PERMANENT ACCOUNT NUMBER CARD\nSIGNATURE').pan).toBeUndefined())
+  it('knows an Aadhaar card by its number when the heading is unreadable', () => expect(detect('Shae of India\nNarendra Rao\nDOB 14/08/1974\n4821 0937 2345\nVID - 9130 4421 8830 1207')?.doc).toBe('Aadhaar card'))
+  it('reads the gender from its letter, and drops scraps after a name', () => {
+    expect(extract('Identity document', 'Aadhaar card', 'Narendra Rao EE\nDOB: 14/08/1974\n/ MALE\n4821 0937 2345')).toMatchObject({ holder: 'Narendra Rao', gender: 'Male' })
+  })
+  it('reads a date with a split year and no label', () => expect(extract('Identity document', 'Aadhaar card', 'Narendra Rao\nSTH TRIO: 14/08/1 974\n4821 0937 2345')).toMatchObject({ holder: 'Narendra Rao', born: '1974-08-14' }))
+  it('drops scraps at the end of an address line', () => expect(extract('Identity document', 'Aadhaar card', 'Address:\nFlat 12, Ganesh Nagar, re\nKothrud, Pune, - £\nMaharashtra - 411038 a').address).toBe('Flat 12, Ganesh Nagar, Kothrud, Pune, Maharashtra - 411038'))
+})

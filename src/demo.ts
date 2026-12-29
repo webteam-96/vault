@@ -9,7 +9,7 @@ import { loadVault, saveItem } from './vault'
 // family member is real data in the local database. The Welcome screen offers it only in a development build,
 // where the server hands the sign-in code back instead of sending an SMS.
 // ponytail: the demo's recovery key is thrown away, so this account can only be opened with the password below.
-export const DEMO = { phone: '9811100031', password: 'demovault2026', name: 'Mahesh Joshi' }
+export const DEMO = { phone: '9811100031', password: 'demovault2026', name: 'Narendra Rao' }
 
 /** Sample accounts made before 2026-12-28 have the password with spaces. Move them to the new one and keep their data. */
 export async function renewPassword(): Promise<void> {
@@ -46,60 +46,60 @@ export async function openDemo(): Promise<void> {
   await api.putKeys(bundle)
   await api.startSession(keys)
 
-  for (const [name, relation, phone] of [['Sunita Joshi', 'Wife', '9811100002'], ['Aarav Joshi', 'Son', '9811100003'], ['Kavya Joshi', 'Daughter', '9811100004']])
+  for (const [name, relation, phone] of [['Aruna Rao', 'Wife', '9811100002'], ['Pranav Rao', 'Son', '9811100003'], ['Kavya Rao', 'Daughter', '9811100004']])
     await api.inviteMember({ name, relation, phone, yourName: DEMO.name })
   const { members } = await loadVault()
-  const [sunita, aarav, kavya] = ['Sunita Joshi', 'Aarav Joshi', 'Kavya Joshi'].map(n => members.find(m => m.name === n)!.id)
-  await api.putRelease(14, [sunita, aarav])
+  const [aruna, pranav, kavya] = ['Aruna Rao', 'Pranav Rao', 'Kavya Rao'].map(n => members.find(m => m.name === n)!.id)
+  await api.putRelease(14, [aruna, pranav])
 
   const day = (n: number) => addDays(TODAY, n)
   const say = (d: string) => new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
   const items: [Draft, boolean][] = [
-    [{ title: 'LIC term policy', type: 'Insurance policy', kind: 'photo', tab: 'family', who: 'after', members: [sunita, aarav], reminder: day(16),
+    [{ title: 'LIC term policy', type: 'Insurance policy', kind: 'photo', tab: 'family', who: 'after', members: [aruna, pranav], reminder: day(16),
        fields: [['Policy number', '884213907'], ['Sum assured', '₹50,00,000'], ['Renewal or due date', say(day(16))]],
        raw: { date: day(16), amount: '24000', note: 'Agent: Mr Kulkarni, 98220 55667' },
-       file: await paper('LIC term policy', ['Policy no. 884213907', 'Life assured: Mahesh Joshi', 'Sum assured: Rs 50,00,000', 'Yearly premium: Rs 24,000']) }, false],
-    [{ title: 'Flat sale deed, Pune', type: 'Property paper', kind: 'photo', tab: 'family', who: 'after', members: [sunita],
+       file: await paper('LIC term policy', ['Policy no. 884213907', 'Life assured: Narendra Rao', 'Sum assured: Rs 50,00,000', 'Yearly premium: Rs 24,000']) }, false],
+    [{ title: 'Flat sale deed, Pune', type: 'Property paper', kind: 'photo', tab: 'family', who: 'after', members: [aruna],
        fields: [['Note', 'Registered 3 Aug 2014, survey number 112/4B. The original is in the bank locker.']],
        raw: { date: '', amount: '', note: 'Registered 3 Aug 2014, survey number 112/4B. The original is in the bank locker.' },
-       file: await paper('Sale deed', ['Flat 302, Shanti Niwas, Kothrud, Pune', 'Registered on 3 August 2014', 'Survey number 112/4B', 'Purchaser: Mahesh Joshi']) }, true],
-    [{ title: 'Health insurance card', type: 'Insurance policy', kind: 'photo', tab: 'family', who: 'now', members: [sunita, aarav, kavya], reminder: day(38),
+       file: await paper('Sale deed', ['Flat 302, Shanti Niwas, Kothrud, Pune', 'Registered on 3 August 2014', 'Survey number 112/4B', 'Purchaser: Narendra Rao']) }, true],
+    [{ title: 'Health insurance card', type: 'Insurance policy', kind: 'photo', tab: 'family', who: 'now', members: [aruna, pranav, kavya], reminder: day(38),
        fields: [['Policy number', 'H-20417733'], ['Cover', '₹10,00,000'], ['Renewal or due date', say(day(38))]],
        raw: { date: day(38), amount: '18500', note: 'Cashless at Deenanath and Sahyadri hospitals' },
-       file: await paper('Family health cover', ['Policy no. H-20417733', 'Cover: Rs 10,00,000', 'Members: Mahesh, Sunita, Aarav, Kavya']) }, false],
-    [{ title: 'Bank locker details', type: 'Bank or investment', kind: 'note', tab: 'family', who: 'after', members: [sunita],
+       file: await paper('Family health cover', ['Policy no. H-20417733', 'Cover: Rs 10,00,000', 'Members: Narendra, Aruna, Pranav, Kavya']) }, false],
+    [{ title: 'Bank locker details', type: 'Bank or investment', kind: 'note', tab: 'family', who: 'after', members: [aruna],
        fields: [['Note', 'Locker 214, Deccan Gymkhana branch. The key is in the steel cupboard, top shelf, inside the blue tin.']],
        raw: { date: '', amount: '', note: 'Locker 214, Deccan Gymkhana branch. The key is in the steel cupboard, top shelf, inside the blue tin.' } }, true],
-    [{ title: 'Shop rent agreement', type: 'Agreement', kind: 'photo', tab: 'business', who: 'now', members: [aarav], reminder: day(66),
+    [{ title: 'Shop rent agreement', type: 'Agreement', kind: 'photo', tab: 'business', who: 'now', members: [pranav], reminder: day(66),
        fields: [['Monthly rent', '₹42,000'], ['Renewal or due date', say(day(66))]],
        raw: { date: day(66), amount: '42000', note: 'Landlord: Mr Deshpande. 11-month agreement.' },
-       file: await paper('Leave and licence', ['Shop 7, Laxmi Road, Pune', 'Licensee: Joshi Stores', 'Monthly rent: Rs 42,000', 'Term: 11 months']) }, false],
+       file: await paper('Leave and licence', ['Shop 7, Laxmi Road, Pune', 'Licensee: Rao Stores', 'Monthly rent: Rs 42,000', 'Term: 11 months']) }, false],
     [{ title: 'GST registration', type: 'Identity document', kind: 'note', tab: 'business', who: 'me', members: [],
-       fields: [['Note', 'GSTIN 27AAEPJ4821K1Z5. Returns are filed by Mehta and Rao.']],
-       raw: { date: '', amount: '', note: 'GSTIN 27AAEPJ4821K1Z5. Returns are filed by Mehta and Rao.' } }, false],
-    [{ title: 'Car insurance', type: 'Insurance policy', kind: 'photo', tab: 'family', who: 'now', members: [sunita], reminder: day(9),
+       fields: [['Note', 'GSTIN 27AAEPR4821K1Z5. Returns are filed by Mehta and Rao.']],
+       raw: { date: '', amount: '', note: 'GSTIN 27AAEPR4821K1Z5. Returns are filed by Mehta and Rao.' } }, false],
+    [{ title: 'Car insurance', type: 'Insurance policy', kind: 'photo', tab: 'family', who: 'now', members: [aruna], reminder: day(9),
        fields: [['Policy number', 'MV-55120934'], ['Vehicle', 'MH 12 KT 4471'], ['Renewal or due date', say(day(9))]],
        raw: { date: day(9), amount: '14200', note: 'Zero depreciation cover. Garage: Sai Service, Karve Road' },
-       file: await paper('Motor insurance', ['Policy no. MV-55120934', 'Vehicle: MH 12 KT 4471', 'Insured: Mahesh Joshi', 'Yearly premium: Rs 14,200']) }, false],
-    [{ title: 'Aadhaar and PAN cards', type: 'Identity document', kind: 'photo', tab: 'family', who: 'now', members: [sunita, aarav, kavya],
+       file: await paper('Motor insurance', ['Policy no. MV-55120934', 'Vehicle: MH 12 KT 4471', 'Insured: Narendra Rao', 'Yearly premium: Rs 14,200']) }, false],
+    [{ title: 'Aadhaar and PAN cards', type: 'Identity document', kind: 'photo', tab: 'family', who: 'now', members: [aruna, pranav, kavya],
        fields: [['Note', 'Copies of all four Aadhaar cards and both PAN cards. Originals are in the steel cupboard.']],
        raw: { date: '', amount: '', note: 'Copies of all four Aadhaar cards and both PAN cards. Originals are in the steel cupboard.' },
-       file: await paper('Identity papers', ['Aadhaar: Mahesh, Sunita, Aarav, Kavya', 'PAN: Mahesh, Sunita', 'Copies only']) }, false],
-    [{ title: 'Mutual funds and fixed deposits', type: 'Bank or investment', kind: 'note', tab: 'family', who: 'after', members: [sunita, aarav],
-       fields: [['Note', 'SIPs through Mr Bhave, 98220 11873. Two fixed deposits at the Deccan Gymkhana branch, in joint names with Sunita.']],
-       raw: { date: '', amount: '', note: 'SIPs through Mr Bhave, 98220 11873. Two fixed deposits at the Deccan Gymkhana branch, in joint names with Sunita.' } }, true],
-    [{ title: 'My will', type: 'Other', kind: 'note', tab: 'family', who: 'after', members: [sunita, aarav, kavya],
+       file: await paper('Identity papers', ['Aadhaar: Narendra, Aruna, Pranav, Kavya', 'PAN: Narendra, Aruna', 'Copies only']) }, false],
+    [{ title: 'Mutual funds and fixed deposits', type: 'Bank or investment', kind: 'note', tab: 'family', who: 'after', members: [aruna, pranav],
+       fields: [['Note', 'SIPs through Mr Bhave, 98220 11873. Two fixed deposits at the Deccan Gymkhana branch, in joint names with Aruna.']],
+       raw: { date: '', amount: '', note: 'SIPs through Mr Bhave, 98220 11873. Two fixed deposits at the Deccan Gymkhana branch, in joint names with Aruna.' } }, true],
+    [{ title: 'My will', type: 'Other', kind: 'note', tab: 'family', who: 'after', members: [aruna, pranav, kavya],
        fields: [['Note', 'Registered on 12 Jan 2023. The original is with Advocate Phadke, Sadashiv Peth, 020 2445 1190.']],
        raw: { date: '', amount: '', note: 'Registered on 12 Jan 2023. The original is with Advocate Phadke, Sadashiv Peth, 020 2445 1190.' } }, true],
     [{ title: 'Property tax receipt', type: 'Bill or receipt', kind: 'photo', tab: 'family', who: 'me', members: [], reminder: day(52),
        fields: [['Amount', '₹11,840'], ['Renewal or due date', say(day(52))]],
        raw: { date: day(52), amount: '11840', note: 'Paid online to the Pune Municipal Corporation' },
        file: await paper('Property tax', ['Flat 302, Shanti Niwas, Kothrud', 'Paid: Rs 11,840', 'Pune Municipal Corporation']) }, false],
-    [{ title: 'Shop Act licence', type: 'Identity document', kind: 'photo', tab: 'business', who: 'now', members: [aarav], reminder: day(45),
+    [{ title: 'Shop Act licence', type: 'Identity document', kind: 'photo', tab: 'business', who: 'now', members: [pranav], reminder: day(45),
        fields: [['Licence number', 'PN/II/118204'], ['Renewal or due date', say(day(45))]],
        raw: { date: day(45), amount: '1200', note: 'Renew at the ward office or online' },
-       file: await paper('Shop Act licence', ['Joshi Stores, Laxmi Road, Pune', 'Licence no. PN/II/118204', 'Owner: Mahesh Joshi']) }, false],
-    [{ title: 'Shop insurance', type: 'Insurance policy', kind: 'note', tab: 'business', who: 'now', members: [aarav], reminder: day(6),
+       file: await paper('Shop Act licence', ['Rao Stores, Laxmi Road, Pune', 'Licence no. PN/II/118204', 'Owner: Narendra Rao']) }, false],
+    [{ title: 'Shop insurance', type: 'Insurance policy', kind: 'note', tab: 'business', who: 'now', members: [pranav], reminder: day(6),
        fields: [['Policy number', 'SK-7719043'], ['Cover', '₹25,00,000'], ['Renewal or due date', say(day(6))]],
        raw: { date: day(6), amount: '9600', note: 'Covers stock, fire and theft' } }, false],
     [{ title: 'Supplier credit terms', type: 'Agreement', kind: 'note', tab: 'business', who: 'me', members: [],
@@ -117,18 +117,18 @@ export async function openDemo(): Promise<void> {
   await api.setLoanReminder(dinesh.id, day(21))
   const harish = await loan('borrowed', 'Harish Kulkarni', '9811100012', 40000, 70, 'Diwali stock for the shop')
   await confirm(harish.link)
-  await loan('lent', 'Prakash Rao', '9811100013', 20000, 3, 'Shop shutter repair')
+  await loan('lent', 'Prakash Patil', '9811100013', 20000, 3, 'Shop shutter repair')
   const imran = await loan('lent', 'Imran Shaikh', '9811100014', 25000, 84, 'Hand loan')
   await api.linkDispute(imran.link, 'The amount is wrong.', 'I borrowed ₹15,000, not ₹25,000.')
   const meera = await loan('lent', 'Meera Iyer', '9811100015', 10000, 120, 'School fees')
   await confirm(meera.link)
   await api.setLoanRepaid(meera.id, true)
-  const sanjay = await loan('lent', 'Sanjay Gupta', '9811100016', 60000, 45, 'Advance for his daughter\'s wedding')
-  await confirm(sanjay.link)
-  await api.setLoanReminder(sanjay.id, day(10))
-  await confirm((await loan('borrowed', 'Anil Mehta', '9811100017', 75000, 15, 'New fridge and counter for the shop')).link)
-  await loan('lent', 'Rohit Verma', '9811100018', 8000, 1, 'Bike repair')
-  const kiran = await loan('borrowed', 'Kiran Desai', '9811100019', 15000, 150, 'Short of cash for the rent deposit')
-  await confirm(kiran.link)
-  await api.setLoanRepaid(kiran.id, true)
+  const raj = await loan('lent', 'Raj Shah', '9811100016', 60000, 45, 'Advance for his daughter\'s wedding')
+  await confirm(raj.link)
+  await api.setLoanReminder(raj.id, day(10))
+  await confirm((await loan('borrowed', 'Jayesh Gavit', '9811100017', 75000, 15, 'New fridge and counter for the shop')).link)
+  await loan('lent', 'Vansh Sharma', '9811100018', 8000, 1, 'Bike repair')
+  const mukesh = await loan('borrowed', 'Mukesh Dhole', '9811100019', 15000, 150, 'Short of cash for the rent deposit')
+  await confirm(mukesh.link)
+  await api.setLoanRepaid(mukesh.id, true)
 }
