@@ -6,6 +6,7 @@ import { DEMO, restoreSession } from './api'
 import * as O from './owner'
 import * as L from './loans'
 import * as M from './money'
+import * as B from './bankloans'
 import * as P from './partners'
 import * as F from './family'
 import * as W from './web'
@@ -41,6 +42,10 @@ const ROUTES: Route[] = [
   { n: 14, path: '/invite', title: 'Invite a family member', role: 'Owner', el: () => <F.Invite /> },
   { n: 15, path: '/release', title: 'Release settings', role: 'Owner', el: () => <F.Release /> },
   { n: 16, path: '/loans', title: 'Loan tracker', role: 'Owner', el: () => <L.Loans /> },
+  { path: '/bank-loans', title: 'Bank loans', role: 'Owner', el: () => <B.BankLoans /> },
+  { path: '/bank-loan', title: 'Bank loan', role: 'Owner', el: id => <B.BankLoan key={id} id={id} /> },
+  { path: '/bank-loan-new', title: 'Add a bank loan', role: 'Owner', el: () => <B.BankLoanForm /> },
+  { path: '/bank-loan-edit', title: 'Edit loan', role: 'Owner', el: id => <B.BankLoanForm key={id} id={id} /> },
   { n: 17, path: '/loan-new', title: 'Record a loan', role: 'Owner', el: () => <L.LoanNew /> },
   { n: 18, path: '/loan-sent', title: 'Loan sent for confirmation', role: 'Owner', el: () => <L.LoanSent /> },
   { n: 19, path: '/loan', nav: '/loan/l1', title: 'Loan detail', role: 'Owner', el: id => <L.LoanDetail id={id} /> },

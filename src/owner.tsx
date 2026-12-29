@@ -7,7 +7,9 @@ import { DEMO, NO_SMS, putName, deleteAccount, deleteItem, getKeys, putKeys, put
 import { Face, PhotoField } from './photo'
 import { changePassword, createKeys, newRecoveryKey, unlock, WrongSecret } from './crypto'
 import { changeAccess, fileUrl, matches, saveItem, updateItem } from './vault'
-import { allTotal } from './money'
+import { familySheet, signed } from './money'
+import { AddSteps } from './add'
+import { left } from './networth'
 import { DOCS, keep, opened, shownFields, TYPES, type Values, type DocField } from './doctypes'
 import { detect, extract } from './extract'
 import { DEMO as SAMPLE, openDemo, renewPassword } from './demo'
@@ -273,7 +275,10 @@ export function Home() {
         <span><small>You owe</small><b><Count to={sum('borrowed')} /></b></span>
         {waiting > 0 && <em>{waiting} {waiting === 1 ? 'loan is' : 'loans are'} waiting for an answer</em>}
       </a>
-      <a className="tray row" href="#/money"><Icon n="chart" /><span className="grow"><b>Investments</b><small>{allTotal(s) ? `${rupee(allTotal(s))}, you and your family` : 'Gold, mutual funds, shares and more'}</small></span><Icon n="next" /></a>
+      <div className="tray">
+        <a className="row" href="#/money"><Icon n="chart" /><span className="grow"><b>{s.familyMoney.length || s.familyDebts.length ? 'Family net worth' : 'Net worth'}</b><small>What you own, minus what you owe</small></span><b className="amt">{signed(familySheet(s).net)}</b></a>
+        <a className="row" href="#/bank-loans"><Icon n="bank" /><span className="grow"><b>Bank loans</b><small>{s.debts.length ? 'Still to pay' : 'Home, car, gold loan and more'}</small></span>{s.debts.length > 0 && <b className="amt">{rupee(left(s.debts))}</b>}</a>
+      </div>
       <div className="headrow"><h2>Coming up</h2><a href="#/reminders">See all</a></div>
       {next.length === 0 ? <p className="empty">Nothing coming up. Add a renewal date to a file or a loan and we will remind you in good time.</p> : (
         <div className="tray">
@@ -451,35 +456,19 @@ export function ItemDetail({ id, readOnly }: { id: string; readOnly?: boolean })
 export function useStart() {
   const { up } = useStore()
   const [err, setErr] = useState('')
-  const start = (kind: 'photo' | 'file', to: string, file?: File) => {
+  const start = (kind: 'photo' | 'file', to: string, file?: File, is?: { type: string; doc: string }) => {
     if (!file) return
     if (!/^image\/|^application\/pdf$/.test(file.type)) return setErr(`${file.name} is not a PDF or a picture. Choose another file.`)
     if (file.size > MAX_FILE) return setErr(`${file.name} is larger than 8 MB. Choose a smaller file.`)
-    up({ draft: { kind, file, title: kind === 'file' ? file.name.replace(/\.\w+$/, '') : '' } })
+    const named = is && is.doc !== 'Something else' ? is.doc : kind === 'file' ? file.name.replace(/\.\w+$/, '') : ''
+    up({ draft: { kind, file, title: named, ...(is && { type: is.type, raw: { date: '', amount: '', note: '', doc: is.doc } }) } })
     go(to)
   }
   const note = () => { up({ draft: { kind: 'note' } }); go('/details') }
   return { err, start, note }
 }
 
-export function Add() {
-  const { err, start, note } = useStart()
-  const pick = (kind: 'photo' | 'file', to: string) => (e: React.ChangeEvent<HTMLInputElement>) => start(kind, to, e.target.files?.[0])
-  return (
-    <Screen title="Add a file" back="/vault">
-      <div className="tray">
-        <label className="row"><Icon n="camera" /><span className="grow"><b>Take a photo</b></span><Icon n="next" />
-          <input type="file" className="sr" accept="image/*" capture="environment" onChange={pick('photo', '/photo')} />
-        </label>
-        <label className="row"><Icon n="upload" /><span className="grow"><b>Upload a file</b><small>PDF or picture, up to 8 MB</small></span><Icon n="next" />
-          <input type="file" className="sr" accept="image/*,application/pdf" onChange={pick('file', '/details')} />
-        </label>
-        <button className="row" onClick={note}><Icon n="note" /><span className="grow"><b>Write a note</b></span><Icon n="next" /></button>
-      </div>
-      <p role="alert" className="err">{err}</p>
-    </Screen>
-  )
-}
+export const Add = () => <Screen title="Add a file" back="/vault"><AddSteps /></Screen>
 
 export function Photo() {
   const { s, up } = useStore()
@@ -515,7 +504,8 @@ export function Details() {
   const [type, setType] = useState(was.type)
   const [doc, setDoc] = useState(was.doc)
   // Going back to this step: a box that was left empty stays empty, even if the file has something for it.
-  const [typed, setTyped] = useState<Values>(() => ({ ...(d.raw?.values && !d.editing ? Object.fromEntries((DOCS[was.type]?.[was.doc] ?? []).map(f => [f.id, ''])) : {}), ...was.values }))
+  // A new file whose type was chosen first has no values yet: nothing may hide what is read from it.
+  const [typed, setTyped] = useState<Values>(() => d.editing ? was.values : d.raw?.values ? { ...Object.fromEntries((DOCS[was.type]?.[was.doc] ?? []).map(f => [f.id, ''])), ...was.values } : {})
   const [more, setMore] = useState(was.extra)
   const [text, setText] = useState('')
   const [read, setRead] = useState<'' | 'reading' | 'done' | 'locked' | 'wrong' | 'failed'>('')
@@ -559,6 +549,7 @@ export function Details() {
     } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
   const ready = title.trim() && (paper ? doc : note.trim())
+  const looks = read === 'done' && doc ? detect(text) : undefined // only a suggestion: the person's own choice stands
   const got = form.filter(f => found[f.id]).length
   const pick = (t: string, x: string) => { chosen.current = true; setType(t); setDoc(x) }
   const mark = (f: DocField) => read !== 'done' ? f.hint
@@ -570,6 +561,7 @@ export function Details() {
       {read === 'reading' && <p className="banner" role="status"><i className="spin" /><span><b>Reading your file…</b> This can take a few seconds. You can start typing.</span></p>}
       {read === 'done' && <p className="banner" role="status"><Icon n={got ? 'check' : 'eye'} /><span>{!doc ? <><b>Which document is this?</b> Choose it below, and we will fill in what we can read.</>
         : got ? <><b>We filled in {got} of {form.length} details.</b> Please check them{got < form.length ? ' and type the rest' : ''}.</> : <><b>We could not read the details.</b> Please type them below.</>}</span></p>}
+      {looks && looks.doc !== doc && <div className="banner bad"><Icon n="alert" /><span><b>This looks like: {looks.doc}.</b> You chose: {doc}. <button type="button" className="textlink" onClick={() => { pick(looks.type, looks.doc); if (title === doc) setTitle(looks.doc) }}>Change it to {looks.doc}</button></span></div>}
       {read === 'failed' && <p className="banner" role="status"><Icon n="alert" /><span><b>We could not read this file.</b> Please type the details below.</span></p>}
       {(read === 'locked' || read === 'wrong') && (
         <form className="panel unlock" onSubmit={e => { e.preventDefault(); look(new FormData(e.currentTarget).get('pdfpass') as string) }}>

@@ -13,7 +13,7 @@ public class InvestmentsController(VaultDb db) : OwnerController(db)
 {
     private const long Max = 1_000_000_000;
     // The same list is in src/money.tsx.
-    private static readonly string[] Kinds = ["Gold or silver", "Mutual fund", "Shares", "Fixed deposit", "PPF, EPF or NPS", "Property", "Other"];
+    private static readonly string[] Kinds = ["Gold", "Silver", "Mutual fund", "Shares", "Fixed deposit", "Bank savings", "PPF, EPF or NPS", "Life insurance", "Property", "Vehicle", "Other"];
 
     [HttpGet]
     public async Task<IActionResult> List()
@@ -99,10 +99,6 @@ public class InvestmentsController(VaultDb db) : OwnerController(db)
             return "Enter the date of the investment. It cannot be in the future."; // India time
         if (r.Quantity is { Length: > 40 }) return "Keep the quantity under 40 characters.";
         if (r.Note is { Length: > 500 }) return "Keep the note under 500 characters.";
-        var ids = r.Shared ?? [];
-        if (ids.Distinct().Count() != ids.Count) return "A person is listed twice.";
-        // It can be shown only to someone who has this person in their family list.
-        var phone = await Db.Users.Where(u => u.Id == UserId).Select(u => u.Phone).FirstAsync();
-        return await Db.Members.CountAsync(m => m.Phone == phone && ids.Contains(m.Id)) == ids.Count ? null : "One of these people has not added you to their family.";
+        return await SharingProblem(r.Shared);
     }
 }

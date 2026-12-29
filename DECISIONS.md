@@ -84,3 +84,6 @@
 - 2026-12-28: Identity documents ask only for the last 4 digits of Aadhaar (UIDAI rules on storing the full number). Aadhaar, PAN and voter ID ask for no date.
 - 2026-12-28: Partners can open only ticked, unsealed files (a firm has no key). Stop sharing clears the list, and allowing again starts from nothing. Shared files open only as pictures or PDF; any other type is downloaded, so a file cannot run code in the reader's page.
 - 2026-12-28: Documents are read with tesseract.js and pdf.js in the browser, served from our own site (about 7 MB, loaded only when a file is added), so no ID is sent to an outside service. English only. Only the last 4 digits of an Aadhaar number are ever taken.
+- 2026-12-29: Net worth = value today of everything owned (plus money lent and not repaid) minus the balance left on loans and cards. The EMI never counts. A disputed loan counts on neither side. It is worked out in the browser (src/networth.ts), not stored.
+- 2026-12-29: Bank loans are a separate table from loans between people: a bank does not confirm by link. "I paid this month's EMI" takes the whole EMI off the balance, though part is interest, and the page says so.
+- 2026-12-29: When adding a file the person picks the document first. If the file reads as another document we suggest the change, never make it.

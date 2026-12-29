@@ -1,7 +1,7 @@
 # PROGRESS
 **Goal:** Build Vault (web application and mobile app) from the PRD.
 **Done-condition (phase 1):** all 33 prototype screens click through in Chrome at desktop and phone sizes; build passes.
-**Status:** All 6 phases built on web and API. Not launch-ready: needs SMS, hosting and the React Native app (see Not done). **Last updated:** 2026-12-11
+**Status:** All 6 phases built on web and API. Not launch-ready: needs SMS, hosting and the React Native app (see Not done). **Last updated:** 2026-12-29
 
 ## Done
 - [x] Phase 1, clickable prototype of all 33 screens. Verified in Chrome at 1440, 768 and 390x700.
@@ -45,6 +45,11 @@
 
 - [x] Partner overview redesigned as a work page: renewals band, allowed / no answer split, clients to call (tel: link),
   who has not answered with a reminder to copy. Phone: menu in two rows, client table as cards. 93 API + 19 web tests; Chrome 360-1440.
+
+- [x] Net worth (own minus owe, for the family and per person), Gold and Silver as separate kinds, bank loans next to loans
+  with people (balance, EMI, reminders, sharing), adding a file by type > document > upload, and the app's Family page with
+  tabs. 34/34 web tests, 101/101 API tests. Verified in Chrome at 390x700 and 1440x900 with sample data; the database
+  upgrade on a copy of the old file. Not checked: the new pages against the real server, a real phone.
 
 ## Not done
 - Phase 4 still open: Aadhaar eSign (needs a provider), sending the link by SMS (needs a provider; the owner

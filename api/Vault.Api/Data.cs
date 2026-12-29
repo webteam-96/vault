@@ -104,6 +104,33 @@ public class PartnerClient
     public DateTime InvitedAt { get; set; }
 }
 
+/// <summary>Money owed to a bank, a finance company or on a card. `Left` is what is still to pay; 0 means it is paid off.</summary>
+public class BankLoan
+{
+    public Guid Id { get; set; }
+    public Guid OwnerId { get; set; }
+    public required string Kind { get; set; }
+    public required string Lender { get; set; }
+    public long Amount { get; set; }
+    public long Left { get; set; }
+    public long? Emi { get; set; }
+    public int? EmiDay { get; set; }
+    public decimal? Rate { get; set; }
+    public string? Start { get; set; }
+    public string? End { get; set; }
+    public string? Last4 { get; set; }
+    public string? Note { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>Who may see a bank loan. The member row is the one in the other person's family list that names this person.</summary>
+public class BankLoanShare
+{
+    public long Id { get; set; }
+    public Guid BankLoanId { get; set; }
+    public Guid MemberId { get; set; }
+}
+
 /// <summary>One file a client chose to show a firm they allowed. Readable (not sealed) files only: a firm has no key.</summary>
 public class PartnerFile
 {
@@ -238,6 +265,8 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
     public DbSet<LoanRepayment> LoanRepayments => Set<LoanRepayment>();
     public DbSet<PartnerClient> PartnerClients => Set<PartnerClient>();
     public DbSet<PartnerFile> PartnerFiles => Set<PartnerFile>();
+    public DbSet<BankLoan> BankLoans => Set<BankLoan>();
+    public DbSet<BankLoanShare> BankLoanShares => Set<BankLoanShare>();
     public DbSet<Investment> Investments => Set<Investment>();
     public DbSet<InvestmentShare> InvestmentShares => Set<InvestmentShare>();
     public DbSet<ClaimDocument> ClaimDocuments => Set<ClaimDocument>();
@@ -259,6 +288,8 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
             Database.ExecuteSqlRaw("ALTER TABLE PartnerClients ADD COLUMN Name TEXT");
         if (Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('Users') WHERE name = 'Photo'").AsEnumerable().Single() == 0)
             Database.ExecuteSqlRaw("ALTER TABLE Users ADD COLUMN Photo TEXT");
+        // Gold and silver used to be one kind.
+        Database.ExecuteSqlRaw("UPDATE Investments SET Kind = CASE WHEN Name LIKE '%silver%' AND Name NOT LIKE '%gold%' THEN 'Silver' ELSE 'Gold' END WHERE Kind = 'Gold or silver'");
     }
 
     public void Audit(Guid? userId, string action) => AuditEntries.Add(new AuditEntry { UserId = userId, Action = action, At = Now });
@@ -276,6 +307,9 @@ public class VaultDb(DbContextOptions<VaultDb> options, TimeProvider clock) : Db
         b.Entity<PartnerClient>().HasIndex(p => p.Phone);
         b.Entity<ClaimDocument>().HasIndex(d => d.ClaimId);
         b.Entity<PartnerFile>().HasIndex(f => new { f.ClientId, f.ItemId }).IsUnique();
+        b.Entity<BankLoan>().HasIndex(l => l.OwnerId);
+        b.Entity<BankLoanShare>().HasIndex(s => new { s.BankLoanId, s.MemberId }).IsUnique();
+        b.Entity<BankLoanShare>().HasIndex(s => s.MemberId);
         b.Entity<Investment>().HasIndex(i => i.OwnerId);
         b.Entity<InvestmentShare>().HasIndex(s => new { s.InvestmentId, s.MemberId }).IsUnique();
         b.Entity<InvestmentShare>().HasIndex(s => s.MemberId);

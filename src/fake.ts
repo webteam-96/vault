@@ -22,6 +22,7 @@ type Loan = {
   link: string; status: string; dispute: string | null; reminder: string | null; createdAt: string; answeredAt: string | null; repaidAt: string | null
 }
 type Investment = { id: string; ownerId: string; kind: string; name: string; invested: number; value: number | null; date: string | null; quantity: string | null; note: string | null; updatedAt: string; shared: string[] }
+type Debt = { id: string; ownerId: string; kind: string; lender: string; amount: number; left: number; emi: number | null; emiDay: number | null; rate: number | null; start: string | null; end: string | null; last4: string | null; note: string | null; updatedAt: string; shared: string[] }
 type Claim = {
   id: string; ownerId: string; memberId: string; dateOfDeath: string; certName: string; certType: string; cert: string; raisedAt: string; reviewAt: string
   status: string; certVerified: boolean; needsMore: boolean; releaseAt: string | null; paused: boolean
@@ -35,6 +36,8 @@ type Db = {
   shared?: boolean // the extra papers shared with the sample owner are in; see addShared()
   money?: Investment[]
   moneySeeded?: boolean // see addMoney()
+  debts?: Debt[]
+  debtsSeeded?: boolean // see addDebts()
   firmFiles?: boolean // see addFirmFiles()
 }
 
@@ -75,6 +78,25 @@ function addShared(db: Db) {
   share(sushila, mahesh, [['Health insurance card', 'Insurance policy', 'Show this card at the hospital desk.'], ['Bank locker details', 'Bank or investment', 'The locker key is with the family jeweller’s box.']])
 }
 
+/** Bank loans and savings for the same family, so there is a net worth to look at. Also splits the old "Gold or silver" kind in two. */
+function addDebts(db: Db) {
+  for (const i of db.money ?? []) if (i.kind === 'Gold or silver') i.kind = /silver/i.test(i.name) && !/gold/i.test(i.name) ? 'Silver' : 'Gold'
+  if (db.debtsSeeded || !db.moneySeeded) return
+  db.debtsSeeded = true
+  const mahesh = db.users.find(u => u.phone === '9811100031')!, aarav = db.users.find(u => u.phone === '9811100003')
+  const link = db.members.find(m => m.ownerId === mahesh.id && m.phone === '9811100003')
+  const put = (ownerId: string, kind: string, lender: string, amount: number, left: number, emi: number | null, emiDay: number, rate: number | null, from: number, to: number | null, shared: string[] = []) => (db.debts ??= []).push({
+    id: id(), ownerId, kind, lender, amount, left, emi, emiDay, rate, start: from ? dateIn(-from) : null, end: to ? dateIn(to) : null, last4: null, note: null, updatedAt: iso(-3), shared })
+  put(mahesh.id, 'Home loan', 'Sample Housing Finance', 3000000, 1840000, 28500, 5, 8.6, 2900, 2900)
+  put(mahesh.id, 'Car loan', 'Sample Bank', 700000, 265000, 14200, 10, 9.2, 1100, 700)
+  put(mahesh.id, 'Credit card dues', 'Sample Bank', 32400, 32400, null, 18, null, 0, null)
+  if (aarav && link) put(aarav.id, 'Education loan', 'Sample Co-operative Bank', 600000, 410000, 9800, 7, 9.5, 900, 1500, [link.id])
+  const own = (kind: string, name: string, invested: number, value: number | null, ago: number) => db.money!.push({ id: id(), ownerId: mahesh.id, kind, name, invested, value, date: ago ? dateIn(-ago) : null, quantity: null, note: null, updatedAt: iso(-3), shared: [] })
+  own('Bank savings', 'Savings account', 340000, null, 0); own('Vehicle', 'Family car', 950000, 620000, 1100)
+  const wife = db.users.find(u => u.phone === '9811100002'), wlink = db.members.find(m => m.ownerId === mahesh.id && m.phone === '9811100002')
+  if (wife && wlink) db.money!.push({ id: id(), ownerId: wife.id, kind: 'Silver', name: 'Silver pooja set', invested: 42000, value: 71000, date: dateIn(-1900), quantity: '650 grams', note: null, updatedAt: iso(-3), shared: [wlink.id] })
+}
+
 /** The sample owner's family with investments to look at. It waits until the owner has added the family (src/demo.ts). */
 function addMoney(db: Db) {
   const mahesh = db.users.find(u => u.phone === '9811100031')
@@ -90,9 +112,9 @@ function addMoney(db: Db) {
       id: id(), ownerId: u.id, kind, name, invested, value, date: dateIn(-ago), quantity: quantity ?? null, note: null, updatedAt: iso(-3), shared: phone === mahesh.phone ? [] : [m.id],
     })
   }
-  put('9811100003', [['Gold or silver', 'Gold coins', 180000, 236000, 540, '24 grams'], ['Mutual fund', 'Nifty index fund', 240000, 291000, 900, '1,120 units'], ['Shares', 'Bank and IT shares', 95000, 88000, 300, '64 shares']])
-  put('9811100002', [['Gold or silver', 'Gold bangles', 320000, 465000, 2100, '46 grams'], ['Fixed deposit', 'Bank fixed deposit', 300000, 318500, 330], ['PPF, EPF or NPS', 'PPF account', 450000, 612000, 2900]])
-  put('9822000013', [['Fixed deposit', 'Senior citizen deposit', 500000, 541000, 400], ['Gold or silver', 'Gold chain', 60000, 142000, 5200, '14 grams']])
+  put('9811100003', [['Gold', 'Gold coins', 180000, 236000, 540, '24 grams'], ['Mutual fund', 'Nifty index fund', 240000, 291000, 900, '1,120 units'], ['Shares', 'Bank and IT shares', 95000, 88000, 300, '64 shares']])
+  put('9811100002', [['Gold', 'Gold bangles', 320000, 465000, 2100, '46 grams'], ['Fixed deposit', 'Bank fixed deposit', 300000, 318500, 330], ['PPF, EPF or NPS', 'PPF account', 450000, 612000, 2900]])
+  put('9822000013', [['Fixed deposit', 'Senior citizen deposit', 500000, 541000, 400], ['Gold', 'Gold chain', 60000, 142000, 5200, '14 grams']])
   const own = (kind: string, name: string, invested: number, value: number, ago: number, quantity: string | null = null) =>
     db.money!.push({ id: id(), ownerId: mahesh.id, kind, name, invested, value, date: dateIn(-ago), quantity, note: null, updatedAt: iso(-3), shared: [] })
   own('Mutual fund', 'Large cap fund', 400000, 528000, 1500, '2,310 units'); own('Property', 'Shop, Laxmi Road', 3500000, 5200000, 4300)
@@ -240,7 +262,30 @@ function accessProblem(c: Ctx, who: unknown, members: Access[] = []) {
   if (!members.every(m => c.d.members.some(x => x.id === m.id && x.ownerId === c.me.id))) no(400, 'One of these people is not in your family list.')
 }
 
-const KINDS = ['Gold or silver', 'Mutual fund', 'Shares', 'Fixed deposit', 'PPF, EPF or NPS', 'Property', 'Other']
+const KINDS = ['Gold', 'Silver', 'Mutual fund', 'Shares', 'Fixed deposit', 'Bank savings', 'PPF, EPF or NPS', 'Life insurance', 'Property', 'Vehicle', 'Other']
+/** A record can be shown only to someone who has this person in their family list. */
+function canSee(d: Db, me: User, shared: string[]) {
+  if (new Set(shared).size !== shared.length) no(400, 'A person is listed twice.')
+  if (!shared.every(x => d.members.some(m => m.id === x && m.phone === me.phone))) no(400, 'One of these people has not added you to their family.')
+}
+const DEBTS = ['Home loan', 'Car loan', 'Two-wheeler loan', 'Gold loan', 'Education loan', 'Personal loan', 'Business loan', 'Loan against property', 'Credit card dues', 'Other loan']
+/** The same checks as the server's BankLoansController. */
+function debt({ d, me, b }: Ctx) {
+  const lender = String(b.lender ?? '').trim(), note = String(b.note ?? '').trim(), shared: string[] = b.shared ?? [], MAX = 1e9
+  if (!DEBTS.includes(b.kind)) no(400, 'Choose what kind of loan it is.')
+  if (!lender || lender.length > 80) no(400, 'Enter the name of the bank or company.')
+  if (!(b.amount >= 1 && b.amount <= MAX)) no(400, 'Enter the loan amount in rupees.')
+  if (!(b.left >= 0 && b.left <= MAX)) no(400, 'Enter how much is still to pay, in rupees.')
+  if (b.emi != null && !(b.emi >= 1 && b.emi <= MAX)) no(400, 'Enter the monthly EMI in rupees.')
+  if (b.emiDay != null && !(b.emiDay >= 1 && b.emiDay <= 31)) no(400, 'The EMI day is a number from 1 to 31.')
+  if (b.rate != null && !(b.rate >= 0 && b.rate <= 100)) no(400, 'Enter the interest rate as a percentage, such as 8.5.')
+  if ((b.start != null && !isDate(b.start)) || (b.end != null && !isDate(b.end))) no(400, 'The date is not valid.')
+  if (b.start && b.end && b.end < b.start) no(400, 'The loan cannot end before it starts.')
+  if (b.last4 != null && !/^\d{4}$/.test(b.last4)) no(400, 'Enter only the last 4 digits of the account.')
+  if (note.length > 500) no(400, 'Keep the note under 500 characters.')
+  canSee(d, me, shared)
+  return { kind: b.kind as string, lender, amount: Number(b.amount), left: Number(b.left), emi: b.emi ?? null, emiDay: b.emiDay ?? null, rate: b.rate ?? null, start: b.start ?? null, end: b.end ?? null, last4: b.last4 ?? null, note: note || null, updatedAt: iso(), shared } as Omit<Debt, 'id' | 'ownerId'>
+}
 /** The same checks as the server's InvestmentsController. */
 function investment({ d, me, b }: Ctx) {
   const name = String(b.name ?? '').trim(), quantity = String(b.quantity ?? '').trim(), note = String(b.note ?? '').trim(), shared: string[] = b.shared ?? []
@@ -251,8 +296,7 @@ function investment({ d, me, b }: Ctx) {
   if (b.date != null && (!isDate(b.date) || b.date > dateIn())) no(400, 'Enter the date of the investment. It cannot be in the future.')
   if (quantity.length > 40) no(400, 'Keep the quantity under 40 characters.')
   if (note.length > 500) no(400, 'Keep the note under 500 characters.')
-  if (new Set(shared).size !== shared.length) no(400, 'A person is listed twice.')
-  if (!shared.every(x => d.members.some(m => m.id === x && m.phone === me.phone))) no(400, 'One of these people has not added you to their family.')
+  canSee(d, me, shared)
   return { kind: b.kind as string, name, invested: Number(b.invested), value: b.value == null ? null : Number(b.value), date: (b.date ?? null) as string | null, quantity: quantity || null, note: note || null, updatedAt: iso(), shared }
 }
 
@@ -282,8 +326,8 @@ const routes: Route[] = [
     check(d, 'delete:' + me.id, b.code)
     if (d.claims.some(c => c.ownerId === me.id && c.status === 'open')) { save(); no(409, 'Someone has reported your death. Cancel that claim before deleting your account.') }
     const gone = <T extends { ownerId: string }>(rows: T[]) => rows.filter(r => r.ownerId !== me.id)
-    d.claims = gone(d.claims); d.items = gone(d.items); d.members = gone(d.members); d.loans = gone(d.loans); d.money = gone(d.money ?? [])
-    for (const i of d.money) i.shared = i.shared.filter(x => d.members.some(m => m.id === x))
+    d.claims = gone(d.claims); d.items = gone(d.items); d.members = gone(d.members); d.loans = gone(d.loans); d.money = gone(d.money ?? []); d.debts = gone(d.debts ?? [])
+    for (const i of [...d.money, ...d.debts]) i.shared = i.shared.filter(x => d.members.some(m => m.id === x))
     delete d.release[me.id]
     d.clients = d.clients.filter(p => p.phone !== me.phone)
     d.users = d.users.filter(u => u.id !== me.id)
@@ -379,6 +423,14 @@ const routes: Route[] = [
   ['POST', /^\/investments$/, c => { const i = { id: id(), ownerId: c.me.id, ...investment(c) }; (c.d.money ??= []).push(i); return { id: i.id } }],
   ['PUT', new RegExp(`^/investments/${ID}$`), c => { Object.assign(mine(c.d.money ?? [], c.me, c.a[0]), investment(c)) }],
   ['DELETE', new RegExp(`^/investments/${ID}$`), ({ d, me, a }) => { const i = mine(d.money ?? [], me, a[0]); d.money = d.money!.filter(x => x !== i) }],
+
+  // Bank loans
+  ['GET', /^\/bank-loans$/, ({ d, me }) => (d.debts ?? []).filter(i => i.ownerId === me.id).sort((x, y) => y.updatedAt.localeCompare(x.updatedAt)).map(({ ownerId, ...i }) => i)],
+  ['GET', /^\/bank-loans\/family$/, ({ d, me }) => d.members.filter(m => m.ownerId === me.id)
+    .map(m => ({ memberId: m.id, items: (d.debts ?? []).filter(i => i.shared.includes(m.id)).map(({ ownerId, ...i }) => ({ ...i, shared: [] })) })).filter(f => f.items.length)],
+  ['POST', /^\/bank-loans$/, c => { const i = { id: id(), ownerId: c.me.id, ...debt(c) }; (c.d.debts ??= []).push(i); return { id: i.id } }],
+  ['PUT', new RegExp(`^/bank-loans/${ID}$`), c => { Object.assign(mine(c.d.debts ?? [], c.me, c.a[0]), debt(c)) }],
+  ['DELETE', new RegExp(`^/bank-loans/${ID}$`), ({ d, me, a }) => { const i = mine(d.debts ?? [], me, a[0]); d.debts = d.debts!.filter(x => x !== i) }],
 
   // The other person's side of a loan: no account, only the link
   ['GET', new RegExp(`^/l/${ID}$`), ({ d, a }) => {
@@ -578,6 +630,7 @@ export async function handle(method: string, path: string, body: unknown, token:
       if (!open && !me) return json(null, 401)
       if (method === 'DELETE' && path === '/auth/session') delete d.sessions[token]
       addMoney(d)
+      addDebts(d)
       const out = run({ d, me: me!, b: (body ?? {}) as B, a: hit.slice(1).map(decodeURIComponent) })
       if (method !== 'GET') save()
       return out instanceof Uint8Array ? new Response(out as BodyInit) : out === undefined ? new Response(null, { status: 204 }) : json(out, 200)

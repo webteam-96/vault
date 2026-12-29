@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { fmt, go, rupee, TODAY, useStore, type State } from './store'
 import { Field, Icon, Otp, Screen, Status, Tick } from './ui'
 import * as api from './api'
+import { LoanTabs } from './bankloans'
 
 /** What is still open, lent or borrowed. Disputed and repaid loans do not count. */
 export const owed = (s: State, d: string) => s.loans.filter(l => l.dir === d && l.status !== 'disputed' && !l.repaid).reduce((a, l) => a + l.amount, 0)
@@ -19,6 +20,7 @@ export function Loans() {
   useEffect(() => { refresh().catch(() => {}) }, []) // the other person may have answered since this was last loaded
   return (
     <Screen title="Loan tracker" tabs foot={<a className="btn" href="#/loan-new">Record a loan</a>}>
+      <LoanTabs />
       <div className="ledger">
         <span><small>You have lent</small><b>{rupee(owed(s, 'lent'))}</b></span>
         <span><small>You owe</small><b>{rupee(owed(s, 'borrowed'))}</b></span>
@@ -52,7 +54,7 @@ export function LoanNew() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   return (
-    <Screen title="Record a loan" back="/loans" foot={<><p role="alert" className="err">{err}</p><button className="btn" form="loan" disabled={busy}>{busy ? 'Saving…' : 'Save and get the link'}</button></>}>
+    <Screen title="Loan with a friend or family" back="/loans" foot={<><p role="alert" className="err">{err}</p><button className="btn" form="loan" disabled={busy}>{busy ? 'Saving…' : 'Save and get the link'}</button></>}>
       <form id="loan" className="stack" onSubmit={async e => {
         e.preventDefault()
         const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>

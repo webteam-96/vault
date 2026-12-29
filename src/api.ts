@@ -108,6 +108,17 @@ export const getLoans = () => call<ApiLoan[]>('GET', '/loans')
 export const recordLoan = (l: NewLoan) => call<{ id: string; link: string }>('POST', '/loans', l)
 export const setLoanReminder = (id: string, reminder: string | null) => call<void>('PUT', `/loans/${id}/reminder`, { reminder })
 
+/** Owed to a bank or company. `left` is what is still to pay; 0 means paid off. */
+export type ApiBankLoan = {
+  id: string; kind: string; lender: string; amount: number; left: number; emi: number | null; emiDay: number | null; rate: number | null
+  start: string | null; end: string | null; last4: string | null; note: string | null; updatedAt: string; shared: string[]
+}
+export type NewBankLoan = Omit<ApiBankLoan, 'id' | 'updatedAt'>
+export const getBankLoans = () => call<ApiBankLoan[]>('GET', '/bank-loans')
+export const getFamilyBankLoans = () => call<{ memberId: string; items: ApiBankLoan[] }[]>('GET', '/bank-loans/family')
+export const saveBankLoan = (l: NewBankLoan, id?: string) => call<{ id: string } | undefined>(id ? 'PUT' : 'POST', '/bank-loans' + (id ? '/' + id : ''), l)
+export const deleteBankLoan = (id: string) => call<void>('DELETE', `/bank-loans/${id}`)
+
 export type ApiInvestment = { id: string; kind: string; name: string; invested: number; value: number | null; date: string | null; quantity: string | null; note: string | null; updatedAt: string; shared: string[] }
 export type NewInvestment = Omit<ApiInvestment, 'id' | 'updatedAt'>
 export const getInvestments = () => call<ApiInvestment[]>('GET', '/investments')

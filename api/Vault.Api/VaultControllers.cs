@@ -16,6 +16,15 @@ public record ItemRequest(string? Tab, string? Kind, bool Sealed, string? Who, L
 /// <summary>Every query here is filtered by the signed-in owner. Someone else's row is a 404, never a 403.</summary>
 public abstract class OwnerController(VaultDb db) : ControllerBase
 {
+    /// <summary>A record can be shown only to someone who has this person in their family list.</summary>
+    protected async Task<string?> SharingProblem(List<Guid>? shared)
+    {
+        var ids = shared ?? [];
+        if (ids.Distinct().Count() != ids.Count) return "A person is listed twice.";
+        var phone = await Db.Users.Where(u => u.Id == UserId).Select(u => u.Phone).FirstAsync();
+        return await Db.Members.CountAsync(m => m.Phone == phone && ids.Contains(m.Id)) == ids.Count ? null : "One of these people has not added you to their family.";
+    }
+
     protected VaultDb Db => db;
     protected Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 

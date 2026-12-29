@@ -1443,7 +1443,7 @@ public class LeftoverTests
 
 public class InvestmentTests
 {
-    private static object Gold(object? shared = null, long invested = 200000, string kind = "Gold or silver", string? date = "2025-11-01", string name = "Gold coins") =>
+    private static object Gold(object? shared = null, long invested = 200000, string kind = "Gold", string? date = "2025-11-01", string name = "Gold coins") =>
         new { kind, name, invested, value = 260000, date, quantity = "20 grams", note = "In the locker", shared = shared ?? Array.Empty<string>() };
 
     /// <summary>A father who has his son in his family list, and the son, signed in.</summary>
@@ -1509,6 +1509,37 @@ public class InvestmentTests
             Assert.Equal(HttpStatusCode.BadRequest, (await son.PostAsJsonAsync("/api/investments", bad)).StatusCode);
         Assert.Empty(await Get(son, "/api/investments"));
         Assert.Equal(HttpStatusCode.Created, (await son.PostAsJsonAsync("/api/investments", Gold(date: "2026-12-10"))).StatusCode); // today is allowed
+    }
+
+    private static object Home(object? shared = null, long left = 2_400_000, string kind = "Home loan", int? emiDay = 5, string? end = "2038-04-01", string? last4 = "4471", decimal? rate = 8.5m) =>
+        new { kind, lender = "Janata Bank", amount = 3_500_000, left, emi = 31000, emiDay, rate, start = "2018-04-01", end, last4, note = "", shared = shared ?? Array.Empty<string>() };
+
+    [Fact]
+    public async Task A_bank_loan_is_private_until_it_is_shown_to_the_family()
+    {
+        using var api = new Api();
+        var (father, son, link) = await Family(api);
+        var id = (await (await son.PostAsJsonAsync("/api/bank-loans", Home())).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        Assert.Empty(await Get(father, "/api/bank-loans/family"));
+        for (var i = 0; i < 2; i++) Assert.Equal(HttpStatusCode.NoContent, (await son.PutAsJsonAsync($"/api/bank-loans/{id}", Home(new[] { link }, 2_000_000))).StatusCode);
+        var seen = Assert.Single(Assert.Single(await Get(father, "/api/bank-loans/family")).GetProperty("items").EnumerateArray());
+        Assert.Equal(2_000_000, seen.GetProperty("left").GetInt64());
+        Assert.Equal(8.5m, seen.GetProperty("rate").GetDecimal());
+        Assert.Empty(await Get(father, "/api/bank-loans"));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await father.PutAsJsonAsync($"/api/bank-loans/{id}", Home())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await father.DeleteAsync($"/api/bank-loans/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await father.PostAsJsonAsync("/api/bank-loans", Home(new[] { link }))).StatusCode); // not on the son's behalf
+        foreach (var bad in new[] { Home(kind: "Lottery"), Home(left: -1), Home(emiDay: 32), Home(end: "2010-01-01"), Home(end: "soon"), Home(last4: "123456"), Home(rate: 101) })
+            Assert.Equal(HttpStatusCode.BadRequest, (await son.PostAsJsonAsync("/api/bank-loans", bad)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await son.PostAsJsonAsync("/api/bank-loans", Home(left: 0))).StatusCode); // paid off
+
+        Assert.Equal(HttpStatusCode.NoContent, (await son.DeleteAsync($"/api/bank-loans/{id}")).StatusCode);
+        Assert.Empty(await Get(father, "/api/bank-loans/family"));
+        await son.PostAsJsonAsync("/api/bank-loans", Home(new[] { link }));
+        var code = (await (await son.PostAsync("/api/me/delete-code", null)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("devCode").GetString();
+        await son.PostAsJsonAsync("/api/me/delete", new { code });
+        Assert.Empty(await Get(father, "/api/bank-loans/family"));
     }
 
     [Fact]

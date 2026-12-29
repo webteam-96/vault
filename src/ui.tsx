@@ -14,6 +14,9 @@ const P: Record<string, string> = {
   plus: 'M12 5v14 M5 12h14',
   chart: 'M4 4v16h16 M8 16v-4 M12 16V8 M16 16v-6 M20 16V5',
   bell: 'M6 17v-6a6 6 0 0 1 12 0v6l2 2H4z M10 21h4',
+  shield: 'M12 3l7 3v6c0 4.5-3 7.5-7 9c-4-1.5-7-4.5-7-9V6z M9 12l2 2l4-4',
+  bank: 'M4 10l8-6l8 6z M6 10v8 M10 10v8 M14 10v8 M18 10v8 M3 20h18',
+  car: 'M4 17v-5l2-6h12l2 6v5z M4 12h16 M7 17v2 M17 17v2 M7.5 14.5h.5 M16 14.5h.5',
   briefcase: 'M4 8h16v11H4z M9 8V5h6v3 M4 13h16',
   camera: 'M4 8h4l2-3h4l2 3h4v11H4z M12 17a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7',
   file: 'M6 3h8l4 4v14H6z M14 3v4h4',
@@ -87,7 +90,7 @@ function TabBar() {
   return (
     <nav className="tabbar" aria-label="Main">
       {TABS.map(([path, icon, label]) => (
-        <a key={path} href={'#' + path} className={path === '/add' ? 'add' : ''} aria-current={here === path ? 'page' : undefined} aria-label={path === '/add' ? label : undefined}>
+        <a key={path} href={'#' + path} className={path === '/add' ? 'add' : ''} aria-current={here === path || (path === '/loans' && here === '/bank-loans') ? 'page' : undefined} aria-label={path === '/add' ? label : undefined}>
           <Icon n={icon} />{path !== '/add' && <span>{label}</span>}
         </a>
       ))}

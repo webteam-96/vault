@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import { getFamilyInvestments, getInvestments, getLoans, getMe, getMyClaim, getMyPartners, getRelease, signOut, type ApiFamily, type ApiFamilyClaim, type ApiInvestment, type ApiLoan, type OwnerAlert, type PartnerAsk } from './api'
+import { getBankLoans, getFamilyBankLoans, getFamilyInvestments, getInvestments, getLoans, getMe, getMyClaim, getMyPartners, getRelease, signOut, type ApiBankLoan, type ApiFamily, type ApiFamilyClaim, type ApiInvestment, type ApiLoan, type OwnerAlert, type PartnerAsk } from './api'
+import { nextEmi } from './networth'
 import { loadFamily, loadVault } from './vault'
 
 // Everything here is the signed-in person's real data from the API. Signed out, it is empty.
@@ -34,6 +35,10 @@ export type State = {
   family: FamilyView[]
   /** This person's own investments, and what each family member chose to show them. */
   money: ApiInvestment[]; familyMoney: { memberId: string; items: ApiInvestment[] }[]
+  /** The same for bank loans. */
+  debts: ApiBankLoan[]; familyDebts: { memberId: string; items: ApiBankLoan[] }[]
+  /** The person and tab open on the app's Family page, so it is the same after going back to it. */
+  familyAt?: { id?: string; tab?: string }
   /** Partner firms that asked to see this person's status. */
   partners: PartnerAsk[]
   /** The person's own name, once they have given it (when inviting family or recording a loan). */
@@ -63,7 +68,7 @@ export const fmt = (s?: string) =>
   s ? new Date(s + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
 export const rupee = (n: number) => '₹' + new Intl.NumberFormat('en-IN').format(n)
 
-const empty = (): State => ({ items: [], members: [], loans: [], release: { days: 14, trusted: [] }, family: [], money: [], familyMoney: [], partners: [], draft: {}, lastLoan: '' })
+const empty = (): State => ({ items: [], members: [], loans: [], release: { days: 14, trusted: [] }, family: [], money: [], familyMoney: [], debts: [], familyDebts: [], partners: [], draft: {}, lastLoan: '' })
 
 /** A server time (UTC) as a local yyyy-mm-dd. */
 export const day = (utc: string) => new Date(utc.endsWith('Z') ? utc : utc + 'Z').toLocaleDateString('en-CA')
@@ -90,8 +95,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [signedIn, setSignedIn] = useState(false)
   const up = (p: Patch) => setS(s => ({ ...s, ...(typeof p === 'function' ? p(s) : p) }))
   const refresh = async (newId?: string) => {
-    const [vault, rawLoans, release, alert, family, partners, me, money, familyMoney] = await Promise.all([loadVault(), getLoans(), getRelease(), getMyClaim(), loadFamily(), getMyPartners(), getMe(), getInvestments(), getFamilyInvestments()])
-    setS(st => ({ ...st, ...vault, loans: rawLoans.map(toLoan), release, alert, family, money, familyMoney, partners, name: me.name ?? undefined, photo: me.photo, phone: me.phone, newId, draft: {} }))
+    const [vault, rawLoans, release, alert, family, partners, me, money, familyMoney, debts, familyDebts] = await Promise.all([loadVault(), getLoans(), getRelease(), getMyClaim(), loadFamily(), getMyPartners(), getMe(), getInvestments(), getFamilyInvestments(), getBankLoans(), getFamilyBankLoans()])
+    setS(st => ({ ...st, ...vault, loans: rawLoans.map(toLoan), release, alert, family, money, familyMoney, debts, familyDebts, partners, name: me.name ?? undefined, photo: me.photo, phone: me.phone, newId, draft: {} }))
     setSignedIn(true)
   }
   const drop = () => { setSignedIn(false); setS(empty()) }
@@ -109,6 +114,7 @@ export const reminders = (s: State) =>
   [
     ...s.items.filter(i => i.reminder).map(i => ({ date: i.reminder!, label: i.title, sub: 'Renewal', href: '#/item/' + i.id })),
     ...s.loans.filter(l => l.reminder).map(l => ({ date: l.reminder!, label: `${l.person}, ${rupee(l.amount)}`, sub: 'Repayment', href: '#/loan/' + l.id })),
+    ...s.debts.flatMap(l => { const date = nextEmi(l, TODAY); return date ? [{ date, label: l.emi ? `${l.kind}, ${rupee(l.emi)}` : l.kind, sub: l.emi ? 'EMI' : 'Payment', href: '#/bank-loan/' + l.id }] : [] }),
   ].sort((a, b) => a.date.localeCompare(b.date))
 
 /** Whole days from today to a yyyy-mm-dd date, in words. */

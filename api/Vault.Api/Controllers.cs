@@ -138,6 +138,8 @@ public class MeController(VaultDb db, IConfiguration cfg, IHostEnvironment env) 
         // Their own investments, and the link to what their family showed them. The family keeps its own records.
         await db.InvestmentShares.Where(x => db.Investments.Any(i => i.Id == x.InvestmentId && i.OwnerId == id) || db.Members.Any(m => m.Id == x.MemberId && m.OwnerId == id)).ExecuteDeleteAsync();
         await db.Investments.Where(i => i.OwnerId == id).ExecuteDeleteAsync();
+        await db.BankLoanShares.Where(x => db.BankLoans.Any(l => l.Id == x.BankLoanId && l.OwnerId == id) || db.Members.Any(m => m.Id == x.MemberId && m.OwnerId == id)).ExecuteDeleteAsync();
+        await db.BankLoans.Where(l => l.OwnerId == id).ExecuteDeleteAsync();
         await db.Members.Where(m => m.OwnerId == id).ExecuteDeleteAsync();
         var loans = db.Loans.Where(l => l.OwnerId == id).Select(l => l.Id);
         await db.LoanRepayments.Where(r => loans.Contains(r.LoanId)).ExecuteDeleteAsync();

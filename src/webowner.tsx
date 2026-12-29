@@ -1,8 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { fmt, go, inDays, reminders, rupee, useStore, whoText, type State } from './store'
-import { Agree, isOpen, mustAgree, Paused } from './family'
+import { LoanTabs } from './bankloans'
+import { AddSteps } from './add'
+import { familySheet, signed } from './money'
+import { left } from './networth'
+import { Agree, FamilyCards, isOpen, mustAgree, Paused } from './family'
 import { LOAN_STATUS, owed, statusOf } from './loans'
-import { useStart } from './owner'
 import { Icon, Status, Tile } from './ui'
 import { Dash, initials, Kpi, Notes, useRead, type Nav, type Note } from './web'
 
@@ -13,7 +16,7 @@ const NAV: [path: string, label: string, icon: string, also: string[]][] = [
   ['/home', 'Overview', 'home', []],
   ['/vault', 'My vault', 'vault', ['/item']],
   ['/add', 'Add a file', 'plus', ['/photo', '/details', '/who', '/seal', '/saved']],
-  ['/loans', 'Loans', 'loans', ['/loan-new', '/loan-sent', '/loan']],
+  ['/loans', 'Loans', 'loans', ['/loan-new', '/loan-sent', '/loan', '/bank-loans', '/bank-loan', '/bank-loan-new', '/bank-loan-edit']],
   ['/money', 'Investments', 'chart', ['/money-new', '/money-item', '/money-edit']],
   ['/family', 'Family', 'family', ['/invite', '/release', '/access']],
   ['/partners', 'Partner access', 'briefcase', ['/partner-access']],
@@ -58,8 +61,8 @@ function OwnerHome() {
       <div className="kpis">
         <Kpi label="Files" value={s.items.length} sub={`${s.items.filter(i => i.sealed).length} sealed`} icon="vault" onClick={() => go('/vault')} />
         <Kpi label="You have lent" value={rupee(owed(s, 'lent'))} sub="Not repaid yet" icon="loans" onClick={() => go('/loans')} />
-        <Kpi label="You owe" value={rupee(owed(s, 'borrowed'))} sub="Not repaid yet" icon="loans" onClick={() => go('/loans')} />
-        <Kpi label="Family" value={s.members.length} sub={`${s.release.trusted.length} trusted`} icon="family" onClick={() => go('/family')} />
+        <Kpi label="You owe" value={rupee(owed(s, 'borrowed') + left(s.debts))} sub="People and banks" icon="bank" onClick={() => go('/bank-loans')} />
+        <Kpi label={s.familyMoney.length ? 'Family net worth' : 'Net worth'} value={signed(familySheet(s).net)} sub="What you own, minus what you owe" icon="chart" onClick={() => go('/money')} />
       </div>
       <div className="grid3">
         <section className="panel">
@@ -84,27 +87,10 @@ function OwnerHome() {
 
 function OwnerAdd() {
   const { s } = useStore()
-  const { err, start, note } = useStart()
-  const [over, setOver] = useState(false)
   return (
     <main>
       <div className="pagehead"><h1>Add a file</h1></div>
-      <p role="alert" className="err">{err}</p>
-      <div className="addgrid">
-        <label className={'dropzone' + (over ? ' over' : '')}
-          onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
-          onDrop={e => { e.preventDefault(); setOver(false); start('file', '/details', e.dataTransfer.files[0]) }}>
-          <span className="round"><Icon n="upload" size={30} /></span>
-          <b>Drop a file here</b>
-          <small>PDF or picture, up to 8 MB</small>
-          <span className="btn">Choose a file</span>
-          <input type="file" className="sr" accept="image/*,application/pdf" onChange={e => start('file', '/details', e.target.files?.[0])} />
-        </label>
-        <label className="way p-photo"><span className="round"><Icon n="camera" size={26} /></span><b>Take a photo</b><Icon n="next" />
-          <input type="file" className="sr" accept="image/*" capture="environment" onChange={e => start('photo', '/photo', e.target.files?.[0])} />
-        </label>
-        <button className="way p-file" onClick={note}><span className="round"><Icon n="note" size={26} /></span><b>Write a note</b><Icon n="next" /></button>
-      </div>
+      <AddSteps />
       {s.items.length > 0 && <>
         <div className="headrow"><h2>Added recently</h2><a href="#/vault">See all {s.items.length}</a></div>
         <div className="papergrid">{s.items.slice(0, 4).map(i => <a className="papercard" key={i.id} href={'#/item/' + i.id}><Tile kind={i.kind} sealed={i.sealed} /><b>{i.title}</b><small>{i.type}</small></a>)}</div>
@@ -126,6 +112,7 @@ function OwnerLoans() {
   return (
     <main>
       <div className="pagehead"><h1>Loan tracker</h1><a className="btn small" href="#/loan-new"><Icon n="plus" size={18} />Record a loan</a></div>
+      <LoanTabs />
       <div className="kpis">
         <Kpi label="You have lent" value={rupee(owed(s, 'lent'))} sub="Not repaid yet" icon="loans" onClick={() => show('lent', '')} />
         <Kpi label="You owe" value={rupee(owed(s, 'borrowed'))} sub="Not repaid yet" icon="loans" onClick={() => show('borrowed', '')} />
@@ -199,4 +186,4 @@ function OwnerShared() {
   )
 }
 
-export const WEB_PAGES: Record<string, () => ReactNode> = { '/home': () => <OwnerHome />, '/add': () => <OwnerAdd />, '/loans': () => <OwnerLoans />, '/f/home': () => <OwnerShared /> }
+export const WEB_PAGES: Record<string, () => ReactNode> = { '/home': () => <OwnerHome />, '/add': () => <OwnerAdd />, '/loans': () => <OwnerLoans />, '/family': () => <FamilyCards />, '/f/home': () => <OwnerShared /> }
