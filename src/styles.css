@@ -1045,6 +1045,14 @@ small.when { flex: none; font-weight: 600; }
 .networth details p { max-width: 70ch; margin: 0 0 8px; }
 .networth .pair { max-width: 420px; }
 @media (max-width: 760px) { .networth { grid-template-columns: minmax(0, 1fr); } }
+.dash .parts { display: none; }
+/* In the app: the total stands on its own, and the tabs show one part at a time. */
+.phone .networth { flex-shrink: 0; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.phone .networth .wealthsum { border-radius: 22px; }
+.phone .networth > section { padding: 18px; border-radius: 22px; background: var(--paper); box-shadow: var(--lift); }
+.phone .networth .kinds { gap: 16px; }
+.phone .networth .pair .btn { padding-inline: 8px; font-size: 15.5px; }
+.phone .off, .phone .networth h3, .phone .networth + .personhead { display: none; }
 .nets { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding-top: 10px; border-top: 1px solid var(--steel-200); color: var(--muted); font-size: 15px; }
 .nets b { color: var(--ink); }
 

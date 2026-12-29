@@ -50,14 +50,19 @@ function Holder({ name, sub, items, empty, mine, t }: { t: Sheet; name: string; 
   )
 }
 
-function Lines({ title, lines, sum }: { title: string; lines: Line[]; sum: number }) {
+function Lines({ title, lines, sum, off }: { off: string; title: string; lines: Line[]; sum: number }) {
   const [all, setAll] = useState(false)
-  return <section><h3><span>{title}</span><b>{rupee(sum)}</b></h3>
+  return <section className={off}><h3><span>{title}</span><b>{rupee(sum)}</b></h3>
     {lines.length === 0 ? <p className="hint">Nothing added yet.</p> : <dl className="kinds">{lines.slice(0, all ? undefined : FIRST).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{rupee(v)}</dd><i aria-hidden="true"><i style={{ width: `${(v / lines[0][1]) * 100}%` }} /></i></div>)}</dl>}
     {lines.length > FIRST && <button className="textlink" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : `Show ${lines.length - FIRST} more`}</button>}
   </section>
 }
-function NetWorth({ t, title }: { t: Sheet; title: string }) {
+// The app shows one part at a time. The web application has room for all of them, so its styles ignore the tabs.
+const PARTS = [['own', 'You own'], ['owe', 'You owe'], ['people', 'By person']] as const
+type Part = typeof PARTS[number][0]
+let lastPart: Part = 'own' // coming back from an investment opens the same tab
+function NetWorth({ t, title, part, setPart }: { t: Sheet; title: string; part: Part; setPart: (p: Part) => void }) {
+  const off = (p: Part) => part === p ? '' : 'off'
   return (
     <div className="networth">
       <div className="wealthsum">
@@ -65,31 +70,34 @@ function NetWorth({ t, title }: { t: Sheet; title: string }) {
         <b>{signed(t.net)}</b>
         <p className="sumline"><span>You own<b>{rupee(t.assets)}</b></span><i aria-label="minus">−</i><span>You owe<b>{rupee(t.debts)}</b></span></p>
       </div>
-      <Lines title="What you own" lines={t.own} sum={t.assets} />
-      <Lines title="What you owe" lines={t.owe} sum={t.debts} />
-      <details><summary>What is net worth?</summary>
+      <div className="tabs2 parts" role="group" aria-label="Show">{PARTS.map(([k, label]) => <button key={k} aria-pressed={part === k} onClick={() => setPart(k)}>{label}</button>)}</div>
+      <Lines off={off('own')} title="What you own" lines={t.own} sum={t.assets} />
+      <Lines off={off('owe')} title="What you owe" lines={t.owe} sum={t.debts} />
+      <details className={off('own')}><summary>What is net worth?</summary>
         <p>It is the money you would have if you sold everything you own today and paid back every loan. We add up the value today of your gold, funds, deposits, property and money you lent. Then we take away what is still to pay on your loans and cards. The full balance counts, not the monthly EMI.</p>
         <p>If two people own something together, such as a home, add it once.</p>
       </details>
-      <div className="pair"><a className="btn ghost" href="#/bank-loan-new">Add a bank loan</a><a className="btn ghost" href="#/bank-loans">See bank loans</a></div>
+      <div className={'pair ' + off('owe')}><a className="btn ghost" href="#/bank-loan-new">Add a bank loan</a><a className="btn ghost" href="#/bank-loans">See bank loans</a></div>
     </div>
   )
 }
 
 export function Money() {
   const { s } = useStore()
-  const all = familySheet(s)
+  const [part, setPart] = useState(lastPart)
+  const all = familySheet(s), some = all.assets > 0 || all.debts > 0
+  const off = some && part !== 'people' ? ' off' : ''
   const shares = (id: string) => s.familyMoney.some(f => f.memberId === id) || s.familyDebts.some(f => f.memberId === id)
   const sharing = s.members.filter(m => shares(m.id)), quiet = s.members.filter(m => !shares(m.id))
   return (
     <Screen title="Investments" back="/home" tabs foot={<a className="btn" href="#/money-new">Add an investment</a>}>
-      {(all.assets > 0 || all.debts > 0) && <NetWorth t={all} title={sharing.length ? 'Family net worth' : 'Your net worth'} />}
-      <h2>{sharing.length ? 'By person' : 'Your investments'}</h2>
-      <div className="people">
+      {some && <NetWorth part={part} setPart={p => { lastPart = p; setPart(p) }} t={all} title={sharing.length ? 'Family net worth' : 'Your net worth'} />}
+      <h2 className={'personhead' + off}>{sharing.length ? 'By person' : 'Your investments'}</h2>
+      <div className={'people' + off}>
         <Holder mine name={s.name || 'You'} sub="Your investments" items={s.money} t={sheet(s.money, s.debts, s.loans)} empty="Nothing added yet. Add gold, mutual funds, shares, deposits, property and more." />
         {sharing.map(m => <Holder key={m.id} name={m.name} sub={m.relation} items={s.familyMoney.find(f => f.memberId === m.id)?.items ?? []} t={memberSheet(s, m.id)} empty="No investments shared." />)}
       </div>
-      {quiet.length > 0 && <p className="hint">{quiet.map(m => first(m.name)).join(', ')} {quiet.length === 1 ? 'has' : 'have'} not shared anything with you yet. They can do it from Investments and Bank loans in their own Vault account.</p>}
+      {quiet.length > 0 && <p className={'hint' + off}>{quiet.map(m => first(m.name)).join(', ')} {quiet.length === 1 ? 'has' : 'have'} not shared anything with you yet. They can do it from Investments and Bank loans in their own Vault account.</p>}
     </Screen>
   )
 }
