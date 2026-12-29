@@ -61,8 +61,8 @@ function OwnerHome() {
       <div className="kpis">
         <Kpi label="Files" value={s.items.length} sub={`${s.items.filter(i => i.sealed).length} sealed`} icon="vault" onClick={() => go('/vault')} />
         <Kpi label="You have lent" value={rupee(owed(s, 'lent'))} sub="Not repaid yet" icon="loans" onClick={() => go('/loans')} />
-        <Kpi label="You owe" value={rupee(owed(s, 'borrowed') + left(s.debts))} sub="People and banks" icon="bank" onClick={() => go('/bank-loans')} />
-        <Kpi label={s.familyMoney.length ? 'Family net worth' : 'Net worth'} value={signed(familySheet(s).net)} sub="What you own, minus what you owe" icon="chart" onClick={() => go('/money')} />
+        <Kpi label="Loans to pay" value={rupee(owed(s, 'borrowed') + left(s.debts))} sub="People and banks" icon="bank" onClick={() => go('/bank-loans')} />
+        <Kpi label={s.familyMoney.length ? 'Family net worth' : 'Net worth'} value={signed(familySheet(s).net)} sub="Assets minus loans" icon="chart" onClick={() => go('/money')} />
       </div>
       <div className="grid3">
         <section className="panel">
@@ -116,7 +116,7 @@ function OwnerLoans() {
       <LoanTabs />
       <div className="kpis">
         <Kpi label="You have lent" value={rupee(owed(s, 'lent'))} sub="Not repaid yet" icon="loans" onClick={() => show('lent', '')} />
-        <Kpi label="You owe" value={rupee(owed(s, 'borrowed'))} sub="Not repaid yet" icon="loans" onClick={() => show('borrowed', '')} />
+        <Kpi label="Loans to pay" value={rupee(owed(s, 'borrowed'))} sub="Not repaid yet" icon="loans" onClick={() => show('borrowed', '')} />
         <Kpi label="Waiting" value={count('waiting')} sub="No answer yet" icon="clock" onClick={() => show('', 'waiting')} />
         <Kpi label="Disputed" value={count('disputed')} sub="To sort out" icon="alert" onClick={() => show('', 'disputed')} />
       </div>

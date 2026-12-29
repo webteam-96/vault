@@ -101,7 +101,7 @@ export function Family() {
         <div className="tray">{files.map(i => <a className="row" key={i.id} href={'#/item/' + i.id}><Tile kind={i.kind} sealed={i.sealed} /><span className="grow"><b>{i.title}</b><small>{i.type}</small></span><span className={'pill ' + (i.who === 'now' ? 'confirmed' : 'info')}>{i.who === 'now' ? 'Now' : 'Later'}</span></a>)}</div>
       ))}
       {tab === 'money' && (money.length + debts.length === 0 ? <p className="empty">{first} has not shared any investments with you. They can do it from Investments in their own Vault account.</p> : <>
-        <div className="ledger"><span><small>Net worth</small><b>{signed(sum.net)}</b></span><span><small>Still owes</small><b>{rupee(sum.debts)}</b></span></div>
+        <div className="ledger"><span><small>Net worth</small><b>{signed(sum.net)}</b></span><span><small>Loans to pay</small><b>{rupee(sum.debts)}</b></span></div>
         {money.length > 0 && <div className="tray">{money.map(i => <a className="row" key={i.id} href={'#/money-item/' + i.id}><span className="grow"><b>{i.name}</b><small>{i.kind}{i.quantity ? ', ' + i.quantity : ''}</small></span><b className="amt">{rupee(worth(i))}</b></a>)}</div>}
         {debts.map(l => <DebtCard key={l.id} l={l} />)}
       </>)}

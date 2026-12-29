@@ -274,11 +274,11 @@ export function Home() {
       <div className="headrow"><h2>Money</h2><a href="#/loans">Loan tracker</a></div>
       <a className="ledger" href="#/loans">
         <span><small>You have lent</small><b><Count to={sum('lent')} /></b></span>
-        <span><small>You owe</small><b><Count to={sum('borrowed')} /></b></span>
+        <span><small>Loans to pay</small><b><Count to={sum('borrowed')} /></b></span>
         {waiting > 0 && <em>{waiting} {waiting === 1 ? 'loan is' : 'loans are'} waiting for an answer</em>}
       </a>
       <div className="tray">
-        <a className="row" href="#/money"><Icon n="chart" /><span className="grow"><b>{s.familyMoney.length || s.familyDebts.length ? 'Family net worth' : 'Net worth'}</b><small>What you own, minus what you owe</small></span><b className="amt">{signed(familySheet(s).net)}</b></a>
+        <a className="row" href="#/money"><Icon n="chart" /><span className="grow"><b>{s.familyMoney.length || s.familyDebts.length ? 'Family net worth' : 'Net worth'}</b><small>Assets minus loans</small></span><b className="amt">{signed(familySheet(s).net)}</b></a>
         <a className="row" href="#/bank-loans"><Icon n="bank" /><span className="grow"><b>Bank loans</b><small>{s.debts.length ? 'Still to pay' : 'Home, car, gold loan and more'}</small></span>{s.debts.length > 0 && <b className="amt">{rupee(left(s.debts))}</b>}</a>
       </div>
       <div className="headrow"><h2>Coming up</h2><a href="#/reminders">See all</a></div>

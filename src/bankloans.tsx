@@ -39,7 +39,7 @@ export function BankLoans() {
   return (
     <Screen title="Loan tracker" back="/home" tabs foot={<a className="btn" href="#/bank-loan-new">Add a bank loan</a>}>
       <LoanTabs bank />
-      {s.debts.length === 0 ? <p className="empty">No bank loans yet. Add a home, car, gold or education loan, or what you owe on a credit card. We remind you before each EMI.</p> : <>
+      {s.debts.length === 0 ? <p className="empty">No bank loans yet. Add a home, car, gold or education loan, or credit card dues. We remind you before each EMI.</p> : <>
         <div className="ledger">
           <span><small>Still to pay</small><b>{rupee(left(s.debts))}</b></span>
           <span><small>EMI each month</small><b>{rupee(emi)}</b></span>
@@ -123,7 +123,7 @@ export function BankLoanForm({ id }: { id?: string }) {
         <Field label="Type of loan" hint={KINDS[kind]?.[0]}><select required value={kind} onChange={e => setKind(e.target.value)}><option value="" disabled>Choose one</option>{Object.keys(KINDS).map(k => <option key={k}>{k}</option>)}</select></Field>
         <Field label="Bank or company"><input name="lender" required maxLength={80} autoComplete="off" defaultValue={was?.lender} /></Field>
         {!card && <Field label="Loan amount (₹)"><input required {...num('amount')} /></Field>}
-        <Field label="Still to pay (₹)" hint={card ? 'What you owe today, not your card limit.' : 'Your bank app shows this as the outstanding balance. Leave it empty for a new loan.'}><input required={card} {...num('left')} /></Field>
+        <Field label="Still to pay (₹)" hint={card ? 'The amount to pay today, not your card limit.' : 'Your bank app shows this as the outstanding balance. Leave it empty for a new loan.'}><input required={card} {...num('left')} /></Field>
         {!card && <Field label="Monthly EMI (₹)"><input {...num('emi')} /></Field>}
         <Field label={card ? 'Bill due on day' : 'EMI is paid on day'} hint="1 to 31. We remind you before it."><input name="emiDay" type="number" inputMode="numeric" min={1} max={31} defaultValue={was?.emiDay ?? ''} /></Field>
         {!card && <>
