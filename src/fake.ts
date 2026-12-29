@@ -273,7 +273,7 @@ const DEBTS = ['Home loan', 'Car loan', 'Two-wheeler loan', 'Gold loan', 'Educat
 function debt({ d, me, b }: Ctx) {
   const lender = String(b.lender ?? '').trim(), note = String(b.note ?? '').trim(), shared: string[] = b.shared ?? [], MAX = 1e9
   if (!DEBTS.includes(b.kind)) no(400, 'Choose what kind of loan it is.')
-  if (!lender || lender.length > 80) no(400, 'Enter the name of the bank or company.')
+  if (!lender || lender.length > 80) no(400, 'Enter the name of the lender.')
   if (!(b.amount >= 1 && b.amount <= MAX)) no(400, 'Enter the loan amount in rupees.')
   if (!(b.left >= 0 && b.left <= MAX)) no(400, 'Enter how much is still to pay, in rupees.')
   if (b.emi != null && !(b.emi >= 1 && b.emi <= MAX)) no(400, 'Enter the monthly EMI in rupees.')

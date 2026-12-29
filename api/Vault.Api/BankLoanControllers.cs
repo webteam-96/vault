@@ -96,7 +96,7 @@ public class BankLoansController(VaultDb db) : OwnerController(db)
     {
         static bool Day(string? s) => s is null || DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
         if (!Kinds.Contains(r.Kind)) return "Choose what kind of loan it is.";
-        if (r.Lender?.Trim() is not { Length: > 0 and <= 80 }) return "Enter the name of the bank or company.";
+        if (r.Lender?.Trim() is not { Length: > 0 and <= 80 }) return "Enter the name of the lender.";
         if (r.Amount is < 1 or > Max) return "Enter the loan amount in rupees.";
         if (r.Left is < 0 or > Max) return "Enter how much is still to pay, in rupees.";
         if (r.Emi is < 1 or > Max) return "Enter the monthly EMI in rupees.";

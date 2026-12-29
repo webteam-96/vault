@@ -61,7 +61,7 @@ function OwnerHome() {
       <div className="kpis">
         <Kpi label="Files" value={s.items.length} sub={`${s.items.filter(i => i.sealed).length} sealed`} icon="vault" onClick={() => go('/vault')} />
         <Kpi label="You have lent" value={rupee(owed(s, 'lent'))} sub="Not repaid yet" icon="loans" onClick={() => go('/loans')} />
-        <Kpi label="Loans to pay" value={rupee(owed(s, 'borrowed') + left(s.debts))} sub="People and banks" icon="bank" onClick={() => go('/bank-loans')} />
+        <Kpi label="Loans to pay" value={rupee(owed(s, 'borrowed') + left(s.debts))} sub="Private and institutional" icon="bank" onClick={() => go('/bank-loans')} />
         <Kpi label={s.familyMoney.length ? 'Family net worth' : 'Net worth'} value={signed(familySheet(s).net)} sub="Assets minus loans" icon="chart" onClick={() => go('/money')} />
       </div>
       <div className="grid3">

@@ -73,7 +73,7 @@ function NetWorth({ t, title, part, setPart }: { t: Sheet; title: string; part: 
       <div className="tabs2 parts" role="group" aria-label="Show">{PARTS.map(([k, label]) => <button key={k} aria-pressed={part === k} onClick={() => setPart(k)}>{label}</button>)}</div>
       <Lines off={off('own')} title="Your assets" lines={t.own} sum={t.assets} />
       <Lines off={off('owe')} title="Loans to pay" lines={t.owe} sum={t.debts} />
-      <div className={'pair ' + off('owe')}><a className="btn ghost" href="#/bank-loan-new">Add a bank loan</a><a className="btn ghost" href="#/bank-loans">See bank loans</a></div>
+      <div className={'pair ' + off('owe')}><a className="btn ghost" href="#/bank-loan-new">Add a loan</a><a className="btn ghost" href="#/bank-loans">View loans</a></div>
     </div>
   )
 }

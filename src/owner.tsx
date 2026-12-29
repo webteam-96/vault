@@ -279,7 +279,7 @@ export function Home() {
       </a>
       <div className="tray">
         <a className="row" href="#/money"><Icon n="chart" /><span className="grow"><b>{s.familyMoney.length || s.familyDebts.length ? 'Family net worth' : 'Net worth'}</b><small>Assets minus loans</small></span><b className="amt">{signed(familySheet(s).net)}</b></a>
-        <a className="row" href="#/bank-loans"><Icon n="bank" /><span className="grow"><b>Bank loans</b><small>{s.debts.length ? 'Still to pay' : 'Home, car, gold loan and more'}</small></span>{s.debts.length > 0 && <b className="amt">{rupee(left(s.debts))}</b>}</a>
+        <a className="row" href="#/bank-loans"><Icon n="bank" /><span className="grow"><b>Institutional loans</b><small>{s.debts.length ? 'Still to pay' : 'Home, car, gold loan and more'}</small></span>{s.debts.length > 0 && <b className="amt">{rupee(left(s.debts))}</b>}</a>
       </div>
       <div className="headrow"><h2>Coming up</h2><a href="#/reminders">See all</a></div>
       {next.length === 0 ? <p className="empty">Nothing coming up. Add a renewal date to a file or a loan and we will remind you in good time.</p> : (

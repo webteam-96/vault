@@ -6,7 +6,7 @@ import { DarkSwitch, Icon } from './ui'
 // The mobile app's menu: everything that has no place in the bar at the bottom. The web application has its left panel instead.
 
 const PAGES: [path: string, icon: string, label: string][] = [
-  ['/money', 'chart', 'Investments and net worth'], ['/bank-loans', 'bank', 'Bank loans'], ['/reminders', 'clock', 'Reminders'], ['/f/home', 'eye', 'Shared with me'], ['/partners', 'briefcase', 'Partner access'],
+  ['/money', 'chart', 'Investments and net worth'], ['/bank-loans', 'bank', 'Institutional loans'], ['/reminders', 'clock', 'Reminders'], ['/f/home', 'eye', 'Shared with me'], ['/partners', 'briefcase', 'Partner access'],
 ]
 const SETTINGS: [path: string, icon: string, label: string][] = [['/profile', 'user', 'Your details'], ['/password', 'lock', 'Change password'], ['/release', 'shield', 'Release settings'], ['/account', 'gear', 'Account']]
 

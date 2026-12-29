@@ -16,8 +16,8 @@ type Debt = api.ApiBankLoan
 /** The two kinds of loan, on top of both lists. */
 export const LoanTabs = ({ bank }: { bank?: boolean }) => (
   <nav className="tabs2" aria-label="Kind of loan">
-    <a href="#/loans" aria-current={bank ? undefined : 'page'}>Friends and family</a>
-    <a href="#/bank-loans" aria-current={bank ? 'page' : undefined}>Bank loans</a>
+    <a href="#/loans" aria-current={bank ? undefined : 'page'}>Private loans</a>
+    <a href="#/bank-loans" aria-current={bank ? 'page' : undefined}>Institutional loans</a>
   </nav>
 )
 
@@ -37,9 +37,9 @@ export function BankLoans() {
   const { s } = useStore()
   const open = s.debts.filter(l => l.left > 0), emi = open.reduce((a, l) => a + (l.emi ?? 0), 0)
   return (
-    <Screen title="Loan tracker" back="/home" tabs foot={<a className="btn" href="#/bank-loan-new">Add a bank loan</a>}>
+    <Screen title="Loan tracker" back="/home" tabs foot={<a className="btn" href="#/bank-loan-new">Add a loan</a>}>
       <LoanTabs bank />
-      {s.debts.length === 0 ? <p className="empty">No bank loans yet. Add a home, car, gold or education loan, or credit card dues. We remind you before each EMI.</p> : <>
+      {s.debts.length === 0 ? <p className="empty">No institutional loans yet. Add a home, car, gold or education loan, or credit card dues. We remind you before each EMI.</p> : <>
         <div className="ledger">
           <span><small>Still to pay</small><b>{rupee(left(s.debts))}</b></span>
           <span><small>EMI each month</small><b>{rupee(emi)}</b></span>
@@ -63,7 +63,7 @@ export function BankLoan({ id }: { id: string }) {
   const [err, setErr] = useState('')
   const own = s.debts.find(x => x.id === id), from = s.familyDebts.find(f => f.items.some(x => x.id === id))
   const l = own ?? from?.items.find(x => x.id === id)
-  if (!l) return <Screen title="Bank loan" back="/bank-loans"><p className="empty">We could not find this loan. It may have been deleted, or it is no longer shared with you.</p></Screen>
+  if (!l) return <Screen title="Institutional loan" back="/bank-loans"><p className="empty">We could not find this loan. It may have been deleted, or it is no longer shared with you.</p></Screen>
   const by = s.members.find(m => m.id === from?.memberId)?.name, seen = s.family.filter(f => l.shared.includes(f.memberId)).map(f => f.ownerName), next = nextEmi(l, TODAY)
   const act = async (f: () => Promise<unknown>, then?: string) => {
     setBusy(true); setErr('')
@@ -71,7 +71,7 @@ export function BankLoan({ id }: { id: string }) {
     setBusy(false)
   }
   const facts: [string, string | null | undefined | false][] = [
-    ['Bank or company', l.lender], ['Loan amount', rupee(l.amount)], ['Already paid', l.amount > l.left && rupee(l.amount - l.left)], ['Monthly EMI', l.emi !== null && rupee(l.emi)], ['Next EMI', next && fmt(next)],
+    ['Lender', l.lender], ['Loan amount', rupee(l.amount)], ['Already paid', l.amount > l.left && rupee(l.amount - l.left)], ['Monthly EMI', l.emi !== null && rupee(l.emi)], ['Next EMI', next && fmt(next)],
     ['Interest rate', l.rate !== null && l.rate + '% a year'], ['Start date', l.start && fmt(l.start)], ['Last EMI', l.end && fmt(l.end)], ['Account', l.last4 && 'Ends in ' + l.last4], ['Note', l.note], ['Last updated', fmt(day(l.updatedAt))],
   ]
   return (
@@ -105,7 +105,7 @@ export function BankLoanForm({ id }: { id?: string }) {
   if (id && !was) return <Screen title="Edit loan" back="/bank-loans"><p className="empty">We could not find this loan.</p></Screen>
   const num = (k: keyof typeof n, max = 10) => ({ inputMode: 'numeric' as const, autoComplete: 'off', maxLength: max, value: n[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setN({ ...n, [k]: e.target.value.replace(/\D/g, '') }) })
   return (
-    <Screen title={id ? 'Edit loan' : 'Add a bank loan'} back={back} foot={<><p role="alert" className="err">{err}</p><button className="btn" form="debt" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></>}>
+    <Screen title={id ? 'Edit loan' : 'Add a loan'} back={back} foot={<><p role="alert" className="err">{err}</p><button className="btn" form="debt" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></>}>
       <form id="debt" className="stack" onSubmit={async e => {
         e.preventDefault()
         const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
@@ -121,7 +121,7 @@ export function BankLoanForm({ id }: { id?: string }) {
         } catch (x) { setErr((x as Error).message); setBusy(false) }
       }}>
         <Field label="Type of loan" hint={KINDS[kind]?.[0]}><select required value={kind} onChange={e => setKind(e.target.value)}><option value="" disabled>Choose one</option>{Object.keys(KINDS).map(k => <option key={k}>{k}</option>)}</select></Field>
-        <Field label="Bank or company"><input name="lender" required maxLength={80} autoComplete="off" defaultValue={was?.lender} /></Field>
+        <Field label="Lender"><input name="lender" required maxLength={80} autoComplete="off" defaultValue={was?.lender} /></Field>
         {!card && <Field label="Loan amount (₹)"><input required {...num('amount')} /></Field>}
         <Field label="Still to pay (₹)" hint={card ? 'The amount to pay today, not your card limit.' : 'Your bank app shows this as the outstanding balance. Leave it empty for a new loan.'}><input required={card} {...num('left')} /></Field>
         {!card && <Field label="Monthly EMI (₹)"><input {...num('emi')} /></Field>}
