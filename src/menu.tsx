@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { go, useStore } from './store'
 import { Face } from './photo'
 import { DarkSwitch, Icon } from './ui'
@@ -14,12 +14,18 @@ export function Menu() {
   const { s, leave } = useStore()
   const box = useRef<HTMLDialogElement>(null)
   const close = () => box.current?.close()
-  const open = () => {
-    // On a computer the app is a phone-sized frame in the middle: the menu opens from the frame's edge, not the window's.
-    const frame = document.querySelector('.phone')?.getBoundingClientRect()
-    box.current!.style.marginRight = Math.max(0, innerWidth - (frame?.right ?? innerWidth)) + 'px'
-    box.current!.showModal()
+  // On a computer the app is a phone-sized frame in the middle of the window. The menu lies exactly over that frame.
+  const fit = () => {
+    const f = document.querySelector<HTMLElement>('.phone'), d = box.current
+    if (!f || !d?.open) return
+    const r = f.getBoundingClientRect(), edge = f.clientLeft // the frame's own black border stays in view
+    Object.assign(d.style, { left: r.left + edge + 'px', top: r.top + edge + 'px', width: f.clientWidth + 'px', height: f.clientHeight + 'px', borderRadius: Math.max(0, parseFloat(getComputedStyle(f).borderRadius) - edge) + 'px' })
   }
+  const open = () => { box.current!.showModal(); fit() }
+  useEffect(() => {
+    addEventListener('resize', fit); addEventListener('scroll', fit, true)
+    return () => { removeEventListener('resize', fit); removeEventListener('scroll', fit, true) }
+  }, [])
   const waiting = s.partners.filter(p => p.status === 'invited').length
   const rows = (list: typeof PAGES) => list.map(([path, icon, label]) => (
     <a className="row" key={path} href={'#' + path} onClick={close}><Icon n={icon} /><span className="grow"><b>{label}</b></span>{path === '/partners' && waiting > 0 && <em className="count" aria-label={`${waiting} waiting`}>{waiting}</em>}</a>

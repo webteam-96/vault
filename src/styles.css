@@ -1082,11 +1082,12 @@ small.when { flex: none; font-weight: 600; }
 .bar:has(.menubtn) { padding-right: 12px; }
 .dash .screen:has(.tabbar) .bar > [aria-label='Back'] { display: none; }
 .dash .bar:has(.menubtn) { padding-left: 32px; }
-dialog.menu { width: min(320px, 86vw); height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border-radius: 24px 0 0 24px; overflow: auto; overscroll-behavior: contain; }
-.menu[open] { animation: menuin .28s var(--out); }
+dialog.menu { inset: 0 auto auto 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border-radius: 0; background: rgb(11 21 18 / .55); overflow: hidden; }
+dialog.menu::backdrop { background: none; }
+.menu[open] .menuin { animation: menuin .28s var(--out); }
 @keyframes menuin { from { translate: 60px 0; opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .menu[open] { animation: none; } }
-.menuin { min-height: 100%; padding: 0 8px 20px; }
+@media (prefers-reduced-motion: reduce) { .menu[open] .menuin { animation: none; } }
+.menuin { width: min(320px, 86%); height: 100%; margin-left: auto; padding: 0 8px 20px; border-radius: 24px 0 0 24px; background: var(--paper); overflow: hidden auto; overscroll-behavior: contain; }
 .menu header { display: flex; align-items: center; margin: 0 -8px 8px; padding: 20px 8px 18px 20px; background: var(--wine); color: #fdeee9; }
 .menu header a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
 .menu header .grow { display: grid; min-width: 0; } .menu header small { color: #fbe3dd; }
@@ -1095,4 +1096,5 @@ dialog.menu { width: min(320px, 86vw); height: 100dvh; max-height: none; margin:
 .menu .row { min-height: 46px; padding-block: 5px; border: 0; border-radius: 14px; color: var(--ink); animation: none; font: inherit; }
 .menu h2 { margin: 12px 14px 4px; font: 600 15px/1.4 inherit; font-family: inherit; font-size: 15px; font-weight: 600; color: var(--muted); }
 .count { min-width: 24px; padding: 2px 7px; border-radius: 99px; background: var(--fill); color: var(--on); font-size: 13px; font-style: normal; font-weight: 600; text-align: center; }
-@media (max-width: 420px) { .hero .hello { gap: 10px; } .hero .hello h1 { font-size: 27px; } }
+.hero .hello { gap: 10px; }
+.hero .hello h1 { font-size: 25px; }
