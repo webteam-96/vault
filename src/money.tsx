@@ -73,10 +73,6 @@ function NetWorth({ t, title, part, setPart }: { t: Sheet; title: string; part: 
       <div className="tabs2 parts" role="group" aria-label="Show">{PARTS.map(([k, label]) => <button key={k} aria-pressed={part === k} onClick={() => setPart(k)}>{label}</button>)}</div>
       <Lines off={off('own')} title="What you own" lines={t.own} sum={t.assets} />
       <Lines off={off('owe')} title="What you owe" lines={t.owe} sum={t.debts} />
-      <details className={off('own')}><summary>What is net worth?</summary>
-        <p>It is the money you would have if you sold everything you own today and paid back every loan. We add up the value today of your gold, funds, deposits, property and money you lent. Then we take away what is still to pay on your loans and cards. The full balance counts, not the monthly EMI.</p>
-        <p>If two people own something together, such as a home, add it once.</p>
-      </details>
       <div className={'pair ' + off('owe')}><a className="btn ghost" href="#/bank-loan-new">Add a bank loan</a><a className="btn ghost" href="#/bank-loans">See bank loans</a></div>
     </div>
   )
@@ -97,7 +93,7 @@ export function Money() {
         <Holder mine name={s.name || 'You'} sub="Your investments" items={s.money} t={sheet(s.money, s.debts, s.loans)} empty="Nothing added yet. Add gold, mutual funds, shares, deposits, property and more." />
         {sharing.map(m => <Holder key={m.id} name={m.name} sub={m.relation} items={s.familyMoney.find(f => f.memberId === m.id)?.items ?? []} t={memberSheet(s, m.id)} empty="No investments shared." />)}
       </div>
-      {quiet.length > 0 && <p className={'hint' + off}>{quiet.map(m => first(m.name)).join(', ')} {quiet.length === 1 ? 'has' : 'have'} not shared anything with you yet. They can do it from Investments and Bank loans in their own Vault account.</p>}
+      {quiet.length > 0 && <p className={'hint' + off}>{quiet.map(m => first(m.name)).join(', ')} {quiet.length === 1 ? 'has' : 'have'} not shared anything yet.</p>}
     </Screen>
   )
 }
