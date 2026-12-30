@@ -23,7 +23,7 @@ export function Loans() {
       <LoanTabs />
       <div className="ledger">
         <span><small>You have lent</small><b>{rupee(owed(s, 'lent'))}</b></span>
-        <span><small>Loans to pay</small><b>{rupee(owed(s, 'borrowed'))}</b></span>
+        <span><small>Liabilities</small><b>{rupee(owed(s, 'borrowed'))}</b></span>
       </div>
       {s.loans.length === 0 ? <p className="empty">No loans yet. Record one and send the link. The other person confirms it from their own phone.</p> : <>
         <div className="pair filters">

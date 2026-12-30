@@ -45,7 +45,7 @@ function Holder({ name, sub, items, empty, mine, t }: { t: Sheet; name: string; 
         <ul className="todo">{items.slice(0, all ? undefined : FIRST).map(i => <li key={i.id}><a href={'#/money-item/' + i.id}><span className="grow"><b>{i.name}</b><small>{i.kind}{mine ? ', ' + seen(i) : ''}</small></span><b>{rupee(worth(i))}</b></a></li>)}</ul>
         {items.length > FIRST && <button className="textlink" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : `Show ${items.length - FIRST} more`}</button>}
       </>}
-      {t.debts > 0 && <p className="nets"><span>Loans to pay <b>{rupee(t.debts)}</b></span><span>Net worth <b>{signed(t.net)}</b></span></p>}
+      {t.debts > 0 && <p className="nets"><span>Liabilities <b>{rupee(t.debts)}</b></span><span>Net worth <b>{signed(t.net)}</b></span></p>}
     </section>
   )
 }
@@ -58,7 +58,7 @@ function Lines({ title, lines, sum, off }: { off: string; title: string; lines: 
   </section>
 }
 // The app shows one part at a time. The web application has room for all of them, so its styles ignore the tabs.
-const PARTS = [['own', 'Your assets'], ['owe', 'Loans to pay'], ['people', 'By person']] as const
+const PARTS = [['own', 'Your assets'], ['owe', 'Liabilities'], ['people', 'By person']] as const
 type Part = typeof PARTS[number][0]
 let lastPart: Part = 'own' // coming back from an investment opens the same tab
 function NetWorth({ t, title, part, setPart }: { t: Sheet; title: string; part: Part; setPart: (p: Part) => void }) {
@@ -68,11 +68,11 @@ function NetWorth({ t, title, part, setPart }: { t: Sheet; title: string; part: 
       <div className="wealthsum">
         <small>{title}</small>
         <b>{signed(t.net)}</b>
-        <p className="sumline"><span>Your assets<b>{rupee(t.assets)}</b></span><i aria-label="minus">−</i><span>Loans to pay<b>{rupee(t.debts)}</b></span></p>
+        <p className="sumline"><span>Your assets<b>{rupee(t.assets)}</b></span><i aria-label="minus">−</i><span>Liabilities<b>{rupee(t.debts)}</b></span></p>
       </div>
       <div className="tabs2 parts" role="group" aria-label="Show">{PARTS.map(([k, label]) => <button key={k} aria-pressed={part === k} onClick={() => setPart(k)}>{label}</button>)}</div>
       <Lines off={off('own')} title="Your assets" lines={t.own} sum={t.assets} />
-      <Lines off={off('owe')} title="Loans to pay" lines={t.owe} sum={t.debts} />
+      <Lines off={off('owe')} title="Liabilities" lines={t.owe} sum={t.debts} />
       <div className={'pair ' + off('owe')}><a className="btn ghost" href="#/bank-loan-new">Add a loan</a><a className="btn ghost" href="#/bank-loans">View loans</a></div>
     </div>
   )

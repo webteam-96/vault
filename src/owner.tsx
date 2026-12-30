@@ -274,7 +274,7 @@ export function Home() {
       <div className="headrow"><h2>Money</h2><a href="#/loans">Loan tracker</a></div>
       <a className="ledger" href="#/loans">
         <span><small>You have lent</small><b><Count to={sum('lent')} /></b></span>
-        <span><small>Loans to pay</small><b><Count to={sum('borrowed')} /></b></span>
+        <span><small>Liabilities</small><b><Count to={sum('borrowed')} /></b></span>
         {waiting > 0 && <em>{waiting} {waiting === 1 ? 'loan is' : 'loans are'} waiting for an answer</em>}
       </a>
       <div className="tray">
