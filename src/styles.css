@@ -1012,9 +1012,9 @@ small.when { flex: none; font-weight: 600; }
 .btn.add { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 
 /* Family in the mobile app: choose a person, then one of three tabs. */
-.chooser { flex-shrink: 0; display: flex; gap: 14px; margin: 0 -20px; padding: 4px 20px; overflow-x: auto; scrollbar-width: none; }
+.chooser { flex-shrink: 0; display: flex; gap: 8px; margin: 0 -20px; padding: 4px 20px; overflow-x: auto; scrollbar-width: none; }
 .chooser::-webkit-scrollbar { display: none; }
-.chooser > * { flex: none; display: grid; justify-items: center; gap: 6px; min-width: 60px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; text-decoration: none; cursor: pointer; }
+.chooser > * { flex: none; display: grid; justify-items: center; gap: 6px; min-width: 56px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; text-decoration: none; cursor: pointer; }
 .chooser i { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--tint); color: var(--steel-700); font-weight: 600; font-style: normal; transition: scale .2s var(--spring); }
 .chooser a i { background: none; border: 1.5px dashed var(--steel-500); }
 .chooser [aria-pressed='true'] { color: var(--ink); font-weight: 600; }
@@ -1032,6 +1032,18 @@ small.when { flex: none; font-weight: 600; }
 .tabs2 > * { display: grid; place-items: center; min-height: 48px; margin-bottom: -1.5px; padding: 0 4px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
 .tabs2 > :is([aria-current], [aria-pressed='true']) { border-color: var(--fill); color: var(--ink); }
 .dash .tabs2 { max-width: 420px; }
+
+/* All members: each file with every person under it. */
+.everyone { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; }
+.everyone > section { display: grid; gap: 12px; align-content: start; min-width: 0; margin: 0; padding: 14px; }
+.everyone header { display: flex; align-items: center; gap: 12px; }
+.everyone header .grow { display: grid; min-width: 0; }
+.everyone small { color: var(--muted); }
+.everyone select { flex: none; width: auto; min-height: 44px; padding-block: 6px; }
+.give { display: flex; flex-wrap: wrap; gap: 8px; }
+.give button { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 14px; border: 1.5px solid var(--steel-300); border-radius: 99px; background: none; color: var(--ink); font: inherit; font-size: 14.5px; cursor: pointer; }
+.give button[aria-pressed='true'] { border-color: var(--fill); background: var(--fill); color: var(--on); }
+.forall { justify-self: start; width: auto; }
 
 /* Net worth: the result first, then the two lists it comes from. */
 .networth { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding: 20px; border-radius: 22px; background: var(--paper); box-shadow: var(--lift); }

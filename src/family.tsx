@@ -7,7 +7,7 @@ import { Doc, Field, Hold, Icon, Screen, Seal, Tile } from './ui'
 import { DebtCard } from './bankloans'
 import { memberSheet, sharedTotal, signed } from './money'
 import { worth } from './networth'
-import { changeAccess, matches } from './vault'
+import { accessChange, changeAccess, matches } from './vault'
 
 const yourName = () => { try { return localStorage.getItem('vault-your-name') ?? '' } catch { return '' } }
 const when = (utc?: string | null) => (utc ? fmt(day(utc)) : '')
@@ -69,6 +69,7 @@ export function FamilyCards() {
   return (
     <Screen title="Family members" back="/home" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}>
       {s.members.length === 0 && <NoOne />}
+      {s.members.length > 1 && s.items.length > 0 && <a className="btn ghost forall" href="#/access">Give access to several members</a>}
       <div className="people">{s.members.map(m => <Person key={m.id} m={m} />)}</div>
       <ReleaseRow />
     </Screen>
@@ -79,19 +80,25 @@ const TABS = [['files', 'Files'], ['money', 'Investments'], ['access', 'Give acc
 /** The mobile app shows one person at a time: their files, what they share with you, and what you let them open. */
 export function Family() {
   const { s, up } = useStore()
-  const m = s.members.find(x => x.id === s.familyAt?.id) ?? s.members[0], tab = s.familyAt?.tab ?? 'files'
-  const picks = usePicks(m?.id ?? '', () => {})
-  if (!m) return <Screen title="Family members" back="/home" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}><NoOne /></Screen>
-  const first = m.name.split(' ')[0], show = (at: { id?: string; tab?: string }) => { picks.reset(); up({ familyAt: { id: m.id, tab, ...at } }) }
+  const m = s.members.find(x => x.id === s.familyAt?.id), tab = s.familyAt?.tab ?? 'files'
+  const picks = usePicks(m?.id ?? '', () => {}), everyone = useEveryone(() => {})
+  if (!s.members.length) return <Screen title="Family members" back="/home" tabs foot={<a className="btn" href="#/invite">Invite a family member</a>}><NoOne /></Screen>
+  const show = (at: { id?: string; tab?: string }) => { picks.reset(); everyone.reset(); up({ familyAt: { id: m?.id, tab, ...at } }) }
+  const chooser = (
+    <div className="chooser" role="group" aria-label="Choose a person">
+      <button aria-pressed={!m} onClick={() => show({ id: undefined })}><i aria-hidden="true"><Icon n="family" size={24} /></i><span>All</span></button>
+      {s.members.map(x => <button key={x.id} aria-pressed={x === m} onClick={() => show({ id: x.id })}><i aria-hidden="true">{letters(x.name)}</i><span>{x.name.split(' ')[0]}</span></button>)}
+      <a href="#/invite"><i aria-hidden="true"><Icon n="plus" size={22} /></i><span>Invite</span></a>
+    </div>
+  )
+  if (!m) return <Screen title="Family members" back="/home" tabs foot={everyone.foot}>{chooser}{everyone.body}<ReleaseRow /></Screen>
+  const first = m.name.split(' ')[0]
   const files = s.items.filter(i => i.who !== 'me' && i.members.includes(m.id)).sort((a, b) => Number(a.who === 'after') - Number(b.who === 'after'))
   const now = files.filter(i => i.who === 'now').length
   const money = s.familyMoney.find(x => x.memberId === m.id)?.items ?? [], debts = s.familyDebts.find(x => x.memberId === m.id)?.items ?? [], sum = memberSheet(s, m.id)
   return (
     <Screen title="Family members" back="/home" tabs foot={tab === 'access' ? picks.foot : undefined}>
-      <div className="chooser" role="group" aria-label="Choose a person">
-        {s.members.map(x => <button key={x.id} aria-pressed={x === m} onClick={() => show({ id: x.id })}><i aria-hidden="true">{letters(x.name)}</i><span>{x.name.split(' ')[0]}</span></button>)}
-        <a href="#/invite"><i aria-hidden="true"><Icon n="plus" size={22} /></i><span>Invite</span></a>
-      </div>
+      {chooser}
       <section className="famhero" aria-label={m.name}>
         <p><b>{m.name}</b><span>{m.relation}{m.joined ? '' : ', not joined yet'}</span></p>
         <dl><div><dt>Files now</dt><dd>{now}</dd></div><div><dt>Files later</dt><dd>{files.length - now}</dd></div><div><dt>Investments</dt><dd>{money.length ? short(sum.assets) : 'None'}</dd></div></dl>
@@ -101,7 +108,7 @@ export function Family() {
         <div className="tray">{files.map(i => <a className="row" key={i.id} href={'#/item/' + i.id}><Tile kind={i.kind} sealed={i.sealed} /><span className="grow"><b>{i.title}</b><small>{i.type}</small></span><span className={'pill ' + (i.who === 'now' ? 'confirmed' : 'info')}>{i.who === 'now' ? 'Now' : 'Later'}</span></a>)}</div>
       ))}
       {tab === 'money' && (money.length + debts.length === 0 ? <p className="empty">{first} has not shared any investments with you. They can do it from Investments in their own Vault account.</p> : <>
-        <div className="ledger"><span><small>Net worth</small><b>{signed(sum.net)}</b></span><span><small>Loans to pay</small><b>{rupee(sum.debts)}</b></span></div>
+        <div className="ledger"><span><small>Net worth</small><b>{signed(sum.net)}</b></span><span><small>Liabilities</small><b>{rupee(sum.debts)}</b></span></div>
         {money.length > 0 && <div className="tray">{money.map(i => <a className="row" key={i.id} href={'#/money-item/' + i.id}><span className="grow"><b>{i.name}</b><small>{i.kind}{i.quantity ? ', ' + i.quantity : ''}</small></span><b className="amt">{rupee(worth(i))}</b></a>)}</div>}
         {debts.map(l => <DebtCard key={l.id} l={l} />)}
       </>)}
@@ -170,10 +177,59 @@ function usePicks(id: string, done: () => void) {
   return { foot, body, reset }
 }
 
-/** The same ticks on a page of their own, for the web application. */
+/** Every file with every person under it, so one file can be given to several people at once. */
+function useEveryone(done: () => void) {
+  const { s, refresh } = useStore()
+  const [set, setSet] = useState<Record<string, { who: Who; ids: string[] }>>({}) // only what was changed
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [saved, setSaved] = useState(false)
+  const reset = () => { setSet({}); setQ(''); setErr(''); setSaved(false) }
+  const at = (i: Item) => set[i.id] ?? { who: i.who, ids: i.who === 'me' ? [] : i.members }
+  const put = (i: Item, ids: string[], when?: Who) => { setSaved(false); setSet(({ [i.id]: _, ...rest }) => { const c = accessChange(i, ids, when); return c ? { ...rest, [i.id]: c } : rest }) }
+  const changed = s.items.filter(i => i.id in set), shown = s.items.filter(i => matches(i, q)), all = s.members.map(m => m.id)
+  const save = async () => {
+    setBusy(true); setErr('')
+    try {
+      for (const i of changed) await changeAccess(i, set[i.id].who, set[i.id].ids, s.members)
+      await refresh()
+      reset(); setSaved(true); setBusy(false)
+      done()
+    } catch (e) { setErr((e as Error).message); setSet({}); setBusy(false); await refresh().catch(() => {}) } // show what was saved before it failed
+  }
+  const foot = <><p role="alert" className="err">{err}</p><button className="btn" disabled={!changed.length || busy} onClick={save}>{busy ? 'Saving…' : changed.length ? `Save ${changed.length} ${changed.length === 1 ? 'change' : 'changes'}` : saved ? 'Saved' : 'Save'}</button></>
+  const body = (
+    <>
+      {s.items.length === 0 && <p className="empty">Your vault is empty. <a href="#/add">Add a file</a> first.</p>}
+      {s.items.length > 6 && <label className="search"><Icon n="search" size={18} /><input type="search" placeholder="Search your files" aria-label="Search your files" value={q} onChange={e => setQ(e.target.value)} /></label>}
+      {s.items.length > 0 && shown.length === 0 && <p className="empty">No files match.</p>}
+      <div className="everyone">{shown.map(i => {
+        const { who, ids } = at(i), keep = who === 'me' ? i.who : who, full = ids.length === all.length
+        return (
+          <section className="panel" key={i.id} aria-label={i.title}>
+            <header>
+              <Tile kind={i.kind} sealed={i.sealed} />
+              <span className="grow"><b>{i.title}</b><small>{ids.length ? `${ids.length} of ${all.length} can open` : 'Only you'}</small></span>
+              {ids.length > 0 && <select aria-label={`When they can open ${i.title}`} disabled={busy} value={who} onChange={e => put(i, ids, e.target.value as Who)}><option value="now">Now</option><option value="after">Later</option></select>}
+            </header>
+            <div className="give" role="group" aria-label={`Who can open ${i.title}`}>
+              {all.length > 1 && <button aria-pressed={full} disabled={busy} onClick={() => put(i, full ? [] : all, keep)}>Everyone</button>}
+              {s.members.map(m => { const on = ids.includes(m.id); return <button key={m.id} aria-pressed={on} disabled={busy} onClick={() => put(i, on ? ids.filter(x => x !== m.id) : [...ids, m.id], keep)}>{on && <Icon n="check" size={15} />}{m.name.split(' ')[0]}</button> })}
+            </div>
+          </section>
+        )
+      })}</div>
+    </>
+  )
+  return { foot: changed.length || saved || err ? foot : undefined, body, reset }
+}
+
+/** The same ticks on a page of their own, for the web application. Without a person it is for everyone. */
 export function Access({ id }: { id: string }) {
   const { s } = useStore()
-  const m = s.members.find(x => x.id === id), picks = usePicks(id, () => go('/family'))
+  const m = s.members.find(x => x.id === id), picks = usePicks(id, () => go('/family')), everyone = useEveryone(() => go('/family'))
+  if (!id && s.members.length) return <Screen title="Give access" back="/family" foot={everyone.foot}>{everyone.body}</Screen>
   if (!m) return <Screen title="Give access" back="/family"><p className="empty">We could not find this person.</p></Screen>
   return <Screen title={`Files ${m.name.split(' ')[0]} can open`} back="/family" foot={picks.foot}>{picks.body}</Screen>
 }

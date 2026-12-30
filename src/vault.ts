@@ -64,6 +64,12 @@ export async function changeAccess(item: Item, who: Who, ids: string[], members:
   return api.setAccess(item.id, who, await shares(await unwrapItemKey(need().vaultKey, item.wrappedKey!), picked, members))
 }
 
+/** What to save when a file is given to these people, or nothing if that is how it already is. */
+export function accessChange(i: Readonly<{ who: Who; members: readonly string[] }>, ids: string[], when: Who = i.who): { who: Who; ids: string[] } | undefined {
+  const who: Who = !ids.length ? 'me' : when === 'me' ? 'now' : when, had = i.who === 'me' ? [] : i.members
+  return who === i.who && ids.length === had.length && ids.every(x => had.includes(x)) ? undefined : { who, ids }
+}
+
 /** Someone else's file must never open as a web page here, where it could run code. Anything but a picture or PDF is downloaded. */
 export const safeType = (type?: string | null) => (type && /^(image\/[\w.+-]+|application\/pdf)$/.test(type) ? type : 'application/octet-stream')
 
